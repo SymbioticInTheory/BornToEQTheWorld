@@ -23,8 +23,14 @@
 // settings folder, so the targets stay after dearVR is uninstalled.
 class DearVrTargets {
 public:
-    static inline const std::string kSource = "dearVR";
-    static inline const std::string kTarget = "dearVR", kExactTarget = "dearVR (exact)";
+    // Shown as "S target" (Kyle's name for it). Sessions saved before the rename
+    // used "dearVR"; legacyKey() maps those keys to the new names.
+    static inline const std::string kSource = "S target";
+    static inline const std::string kTarget = "S target", kExactTarget = "S target (exact)";
+    static juce::String legacyKey(const juce::String& key) {
+        if (!key.startsWith("dearVR|")) return key;
+        return "S target|" + key.fromFirstOccurrenceOf("dearVR|", false, false).replace("|dearVR", "|S target");
+    }
     static bool isDearVr(const bteq::HeadphoneProfile* p) { return p != nullptr && p->source == kSource; }
 
     // Message thread. Reads hpc.dat on first use, at the library's GraphicEQ frequencies.

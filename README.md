@@ -58,25 +58,29 @@ With Equalizer APO on, the standalone writes the room to APO as well (files in
 works system-wide on a stereo device. **Room > Copy dearVR settings list** lists
 every setting dearVR exposes.
 
-## dearVR targets
+## S target
 
-With dearVR MIX installed, the target list has a **dearVR (from your install)**
-group. BEQ copies dearVR's headphone filters (`hpc.dat`) once from
+With dearVR MIX installed, the target list has an **S target** group. BEQ
+copies dearVR's headphone filters (`hpc.dat`) once from
 `C:\ProgramData\DearReality\dearVRMix` into its own settings folder
 (`%APPDATA%\Born To EQ The World\dearVR`); nothing from dearVR is in this
 repository or the builds.
 
-- **dearVR**: the reference dearVR corrects its listed headphones to, worked
+- **S target**: the reference dearVR corrects its listed headphones to, worked
   out as the median of oratory1990's measurement plus dearVR's filter over every
   listed model BEQ can match. Works for any headphone.
-- **dearVR (exact)**: dearVR's own filter for this headphone, shown only for
+- **S target (exact)**: dearVR's own filter for this headphone, shown only for
   headphones dearVR lists.
+
+Sessions saved with the earlier "dearVR" names load as S target.
 
 ## Mono, folding and the pop-out spectrum
 
 **Mono** in the correction box (also a host parameter, and the **Mono** button
 in the Chrome mixer) plays (L + R) / 2 on both sides, before the room and the
 correction. In the standalone with Equalizer APO on, it is written to APO too.
+**Correction** above the graph (when Advanced is off) turns the headphone
+correction off and on, leaving My EQ and the preamp knob as they are.
 **Controls ▴** above the graph folds the info and correction boxes away so the
 graph or spectrum fills the window. The pop-out spectrum has **EQ shown/hidden**
 to hide the My EQ curve drawn over it.

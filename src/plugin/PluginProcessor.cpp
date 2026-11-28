@@ -24,7 +24,7 @@ CurvesHolder::CurvesHolder() {
 }
 
 namespace {
-const juce::String kAmount = "amount", kBypass = "bypass", kMode = "mode", kTrim = "trim", kMono = "mono";
+const juce::String kAmount = "amount", kBypass = "bypass", kMode = "mode", kTrim = "trim", kMono = "mono", kCorrection = "correction";
 
 juce::String profileKey(const bteq::HeadphoneProfile& p) {
     return juce::String(p.source) + "|" + juce::String(p.rig) + "|" + (p.originalPreset ? "O" : "A") + "|" +
@@ -394,6 +394,7 @@ BteqProcessor::BteqProcessor()
     modeParam = params.getRawParameterValue(kMode);
     trimParam = params.getRawParameterValue(kTrim);
     monoParam = params.getRawParameterValue(kMono);
+    correctionParam = params.getRawParameterValue(kCorrection);
     myEqSettings.bands = defaultMyEqBands();
     standaloneUi = wrapperType == wrapperType_Standalone;
     startTimerHz(30);
@@ -416,6 +417,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BteqProcessor::createLayout(
         juce::ParameterID { kTrim, 1 }, "Output trim", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { kMono, 1 }, "Mono", false));
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { kCorrection, 1 }, "Headphone correction", true));
     return layout;
 }
 
@@ -541,7 +543,7 @@ bool BteqProcessor::graphicModeActive() const {
 }
 
 double BteqProcessor::amount() const {
-    return bypassParam->load() > 0.5f ? 0.0 : juce::jlimit(0.0, 1.0, (double)amountParam->load() / 100.0);
+    return bypassParam->load() > 0.5f || !correctionOn() ? 0.0 : juce::jlimit(0.0, 1.0, (double)amountParam->load() / 100.0);
 }
 
 double BteqProcessor::currentPreampDb() const { return preampDb; }
@@ -833,6 +835,7 @@ std::vector<double> BteqProcessor::appliedResponseDb(const std::vector<double>& 
     std::vector<double> out(freqs.size(), 0.0);
     const juce::ScopedLock sl(buildLock);
     if (bypassParam->load() > 0.5f) return out;
+    correction = correction && correctionOn();
     const double k = juce::jlimit(0.0, 1.0, (double)amountParam->load() / 100.0);
     double preamp = correction ? (double)trimParam->load() : 0.0;
     std::vector<bteq::BiquadCoeffs> coeffs;
@@ -1006,7 +1009,7 @@ juce::String BteqProcessor::apoConfigText() const {
     const double k = juce::jlimit(0.0, 1.0, (double)amountParam->load() / 100.0);
     double preamp = trimParam->load();
     std::vector<std::string> body;
-    if (p != nullptr) {
+    if (p != nullptr && correctionOn()) {
         if (graphicModeActive()) {
             // The preamp is part of the curve, exactly as BEQ's graphic filter is built.
             const double pre = preampSettingDb();
@@ -1149,6 +1152,9 @@ void BteqProcessor::prepareToPlay(double sr, int samplesPerBlock) {
     trimGain.reset(sr, 0.02);
     monoMix.reset(sr, 0.02);
     monoMix.setCurrentAndTargetValue(monoParam->load() > 0.5f ? 1.0f : 0.0f);
+    dryBuffer.setSize(2, juce::jmax(1, samplesPerBlock));
+    correctionMix.reset(sr, 0.02);
+    correctionMix.setCurrentAndTargetValue(correctionOn() ? 1.0f : 0.0f);
     trimGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(trimParam->load()));
     rebuild(true);
     room.prepare(sr, samplesPerBlock, getTotalNumInputChannels() == 2 && getTotalNumOutputChannels() == 2);
@@ -1259,13 +1265,29 @@ void BteqProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     if (!apoRunning.load()) room.process(buffer);
     bool usedGraphic = false, usedEq = false, usedExtra = false;
     if (!bypass) {
-        if (graphicReady.load() && graphicSlot.active != nullptr) {
-            runSlot(graphicSlot, buffer, chans, n);
-            usedGraphic = true;
-        } else if (eqSlot.active != nullptr) {
-            runSlot(eqSlot, buffer, chans, n);
-            usedEq = true;
+        // The correction switch fades: the dry signal is kept while it moves.
+        correctionMix.setTargetValue(correctionOn() ? 1.0f : 0.0f);
+        const bool blend = correctionMix.isSmoothing() && n <= dryBuffer.getNumSamples();
+        if (correctionMix.isSmoothing() && !blend) correctionMix.skip(n);
+        if (blend)
+            for (int ch = 0; ch < chans; ++ch) dryBuffer.copyFrom(ch, 0, buffer, ch, 0, n);
+        if (blend || correctionMix.getCurrentValue() > 0.0f) {
+            if (graphicReady.load() && graphicSlot.active != nullptr) {
+                runSlot(graphicSlot, buffer, chans, n);
+                usedGraphic = true;
+            } else if (eqSlot.active != nullptr) {
+                runSlot(eqSlot, buffer, chans, n);
+                usedEq = true;
+            }
         }
+        if (blend)
+            for (int i = 0; i < n; ++i) {
+                const float w = correctionMix.getNextValue();
+                for (int ch = 0; ch < chans; ++ch) {
+                    const float d = dryBuffer.getSample(ch, i);
+                    buffer.setSample(ch, i, d + (buffer.getSample(ch, i) - d) * w);
+                }
+            }
         // My EQ, on top of the correction. Kept running while its last change fades out.
         if (extraSlot.active != nullptr && (myEqRunning.load() || extraSlot.fading != nullptr)) {
             runSlot(extraSlot, buffer, chans, n);
@@ -1345,7 +1367,7 @@ void BteqProcessor::setStateInformation(const void* data, int sizeInBytes) {
         const juce::ScopedLock sl(buildLock);
         edits.clear();
         for (const auto& t : list) {
-            edits[t.getProperty("key").toString()] = readEdit(t);
+            edits[DearVrTargets::legacyKey(t.getProperty("key").toString())] = readEdit(t);
         }
         ++editVersion;
     }
@@ -1384,7 +1406,8 @@ void BteqProcessor::setStateInformation(const void* data, int sizeInBytes) {
     releaseLibraryIfUnused(); // a session loaded with no BEQ window open
 }
 
-int BteqProcessor::indexForKey(const juce::String& headphone, const juce::String& key) const {
+int BteqProcessor::indexForKey(const juce::String& headphone, const juce::String& savedKey) const {
+    const auto key = DearVrTargets::legacyKey(savedKey);
     const auto profs = profilesFor(headphone);
     for (size_t i = 0; i < profs.size(); ++i)
         if (profileKey(*profs[i]) == key) return (int)i;

@@ -282,6 +282,11 @@ private:
     std::atomic<float>* trimParam = nullptr;
     std::atomic<float>* monoParam = nullptr;
     juce::SmoothedValue<float> monoMix { 0.0f };
+    // The headphone correction switch (My EQ and the output knob stay on). Faded over 20 ms.
+    std::atomic<float>* correctionParam = nullptr;
+    juce::SmoothedValue<float> correctionMix { 1.0f };
+    juce::AudioBuffer<float> dryBuffer;
+    bool correctionOn() const { return correctionParam->load() > 0.5f; }
 
     // Engines are built on the message thread and swapped in on the audio
     // thread without blocking. A swap crossfades from the old engine over
