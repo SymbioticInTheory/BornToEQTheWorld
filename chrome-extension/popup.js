@@ -78,7 +78,7 @@ function buildBands() {
     col.className = 'band';
     col.innerHTML = `<span class="value"></span>
       <input type="range" min="${-GAIN_RANGE}" max="${GAIN_RANGE}" step="0.5" value="0"
-             title="${BAND_LABELS[i]} Hz. Double-click for 0 dB">
+             title="${BAND_LABELS[i]} Hz. Double-click for 0 dB. Alt- or Ctrl-click to hear only this band">
       <span class="label freq" title="${bandType(i) === 'peaking' ? 'Frequency' : bandType(i) === 'lowshelf' ? 'Low shelf frequency' : 'High shelf frequency'}. Drag up or down (Shift: fine). Double-click for ${BAND_LABELS[i]}">${BAND_LABELS[i]}</span>
       <span class="q${bandType(i) === 'peaking' ? '' : ' shelf'}" title="${bandType(i) === 'peaking' ? 'Q (width). Drag up for narrower, down for wider (Shift: fine). Double-click for ' + PEAK_Q : 'Shelf'}"></span>`;
     const input = col.querySelector('input');
@@ -106,6 +106,23 @@ function buildBands() {
       settings.preset = '';
       changed();
     });
+    // Alt- or Ctrl-click a band: hear only that band while the button is held.
+    col.addEventListener('pointerdown', (e) => {
+      if (!(e.altKey || e.ctrlKey) || !active) return;
+      e.preventDefault();
+      e.stopPropagation();
+      col.classList.add('listening');
+      col.setPointerCapture(e.pointerId);
+      chrome.runtime.sendMessage({ target: 'offscreen', type: 'listen', tabId, band: i }).catch(() => {});
+      const stop = () => {
+        col.classList.remove('listening');
+        chrome.runtime.sendMessage({ target: 'offscreen', type: 'listen', tabId, band: -1 }).catch(() => {});
+        col.removeEventListener('pointerup', stop);
+        col.removeEventListener('pointercancel', stop);
+      };
+      col.addEventListener('pointerup', stop);
+      col.addEventListener('pointercancel', stop);
+    }, true);
     box.appendChild(col);
   });
 }

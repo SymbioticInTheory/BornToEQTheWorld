@@ -372,7 +372,7 @@ function readout(t) { $('readout').textContent = t || ''; }
 // gain, scroll on it for Q, double-click it for 0 dB. Changes go to the tab straight away.
 let eqTabs = {};            // tabs that are on: id -> settings (storage.session "tabs")
 let tuneTab = null;         // the tab shown (its spectrum and its EQ), or null for all of Chrome
-let dragBand = -1, pushTimer = null;
+let dragBand = -1, pushTimer = null, listening = false;
 const tuned = () => (tuneTab != null && cfg.showEq !== false ? eqTabs[tuneTab] : null); // hidden: just the spectrum (the EQ still plays)
 const eqX = (f) => (Math.log2(f / cfg.fLo) / Math.log2(cfg.fHi / cfg.fLo)) * canvas.width;
 const eqY = (db) => canvas.height / 2 - (db / GAIN_RANGE) * (canvas.height / 2 - 10 * (window.devicePixelRatio || 1));
@@ -414,6 +414,7 @@ function drawEq() {
   for (let i = 0; i < BANDS.length; i++) {
     const [x, y] = nodePos(s, i), r = 8 * d;
     if (x < -r || x > W + r) continue;
+    if (dragBand >= 0 && i !== dragBand) continue; // only the point you hold
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
     g.fillStyle = i === dragBand ? 'rgba(242,238,230,0.45)' : '#0B0C0D';
     g.fill();
@@ -475,6 +476,13 @@ function bindEq() {
   canvas.addEventListener('pointerdown', (e) => {
     dragBand = nodeAt(...pos(e));
     if (dragBand >= 0) canvas.setPointerCapture(e.pointerId);
+    // Alt- or Ctrl-click a point: hear only that band while the button is held.
+    if (dragBand >= 0 && tuneTab != null && (e.altKey || e.ctrlKey)) {
+      e.preventDefault();
+      listening = true;
+      chrome.runtime.sendMessage({ target: 'offscreen', type: 'listen', tabId: tuneTab, band: dragBand }).catch(() => {});
+    }
+    draw();
   });
   canvas.addEventListener('pointermove', (e) => {
     const [px, py] = pos(e);
@@ -489,7 +497,13 @@ function bindEq() {
       s.gains[i] = Math.round(Math.min(GAIN_RANGE, Math.max(-GAIN_RANGE, db)) * 10) / 10;
     });
   });
-  const end = () => { if (dragBand >= 0) { dragBand = -1; draw(); } };
+  const end = () => {
+    if (listening) {
+      listening = false;
+      chrome.runtime.sendMessage({ target: 'offscreen', type: 'listen', tabId: tuneTab, band: -1 }).catch(() => {});
+    }
+    if (dragBand >= 0) { dragBand = -1; draw(); }
+  };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('wheel', (e) => {

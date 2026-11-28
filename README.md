@@ -108,7 +108,14 @@ Sessions saved with the earlier "dearVR" names load as S target.
 in the Chrome mixer) plays (L + R) / 2 on both sides, before the room and the
 correction. In the standalone with Equalizer APO on, it is written to APO too.
 **Correction** above the graph (when Advanced is off) shows or hides the
-correction curve on the graph; the sound doesn't change.
+correction curve on the graph; the sound doesn't change. Hidden, the dotted
+My EQ curve goes too, so the graph is empty apart from the analyser.
+While you drag a point (on the graph or the pop-out spectrum), the other
+points hide until you let go; they stay on. **Alt- or Ctrl-click** a point and
+hold to hear only that filter: the sound goes through a band pass at its
+frequency and width (a low or high pass for a shelf) until you let go, and
+follows the point if you drag it. In the standalone with Equalizer APO, APO
+plays it the same way.
 **Controls ▴** above the graph folds the info and correction boxes away so the
 graph or spectrum fills the window. The pop-out spectrum has **EQ shown/hidden**
 to hide the My EQ curve drawn over it.

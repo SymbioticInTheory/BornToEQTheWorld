@@ -498,7 +498,8 @@ void ResponseGraph::paint(juce::Graphics& g) {
         if (proc.editingMyEq) paintMyEq(g, myEqColour, 2.4f, true, false);
         return;
     }
-    if ((proc.hiddenCurves & BteqProcessor::kHideSimpleCurve) == 0) paintEq(g, k, curveColour, 3.0f, true);
+    if ((proc.hiddenCurves & BteqProcessor::kHideSimpleCurve) != 0) return; // Correction off: a clean graph
+    paintEq(g, k, curveColour, 3.0f, true);
     if (proc.myEqActive()) paintMyEq(g, myEqColour.withAlpha(0.6f), 1.8f, false, true);
 }
 
@@ -536,6 +537,7 @@ void ResponseGraph::paintNodes(juce::Graphics& g, const std::vector<bteq::Filter
     g.setFont(theme.labelFont(12.0f));
     for (const auto& f : filters) {
         if (f.type == bteq::FilterType::LowPass) { ++num; continue; }
+        if (dragIndex >= 0 && num - 1 != dragIndex) { ++num; continue; } // only the point you hold
         const auto pos = nodePosition(f, k);
         const float x = pos.x, y = pos.y;
         const auto c = f.enabled ? colour : colour.withMultipliedAlpha(0.35f); // switched off: faded
@@ -766,6 +768,11 @@ void ResponseGraph::mouseDown(const juce::MouseEvent& e) {
                 return;
             }
     dragIndex = nodeAt(e.position);
+    // Alt- or Ctrl-click: hear only this filter while the button is held.
+    if (dragIndex >= 0 && (e.mods.isAltDown() || e.mods.isCtrlDown())) {
+        double k = 1.0;
+        proc.listenTo(nodeFilters(k)[(size_t)dragIndex]);
+    }
     repaint();
 }
 
@@ -796,10 +803,15 @@ void ResponseGraph::mouseDrag(const juce::MouseEvent& e) {
         f.gainDb = juce::jlimit(-20.0, 20.0, std::round(db / k * 10.0) / 10.0);
     }
     setNodeFilter(dragIndex, f);
+    if (proc.listening()) proc.listenTo(f); // follows the point while you drag
     repaint();
 }
 
-void ResponseGraph::mouseUp(const juce::MouseEvent&) { dragIndex = -1; repaint(); }
+void ResponseGraph::mouseUp(const juce::MouseEvent&) {
+    dragIndex = -1;
+    proc.stopListening();
+    repaint();
+}
 
 void ResponseGraph::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) {
     const int i = nodeAt(e.position);
@@ -808,6 +820,7 @@ void ResponseGraph::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseW
     auto f = nodeFilters(k)[(size_t)i];
     f.q = juce::jlimit(0.1, 20.0, std::round(f.q * (w.deltaY > 0 ? 1.1 : 1.0 / 1.1) * 100.0) / 100.0);
     setNodeFilter(i, f);
+    if (proc.listening() && i == dragIndex) proc.listenTo(f);
     repaint();
 }
 

@@ -1,5 +1,5 @@
 // Plays every captured tab through its own EQ and level.
-import { buildChain, applySettings } from './eq.js';
+import { buildChain, applySettings, bandFreq, bandQ, bandType } from './eq.js';
 
 let ctx = null;
 let master = null;       // master level for every tab, after each tab's own EQ and level
@@ -57,13 +57,18 @@ async function start(tabId, streamId, settings) {
   const chain = buildChain(c);
   applySettings(chain, settings, c, false);
   source.connect(chain.input);
-  chain.output.connect(master);
+  // Listening to one band: the tab's sound through a band pass at that band
+  // (a low or high pass for a shelf), cross-faded in while held.
+  const dry = c.createGain(), listenFilter = c.createBiquadFilter(), wet = c.createGain();
+  wet.gain.value = 0;
+  chain.output.connect(dry).connect(master);
+  chain.output.connect(listenFilter).connect(wet).connect(master);
   for (const track of stream.getAudioTracks())
     track.addEventListener('ended', () => {
       stop(tabId);
       chrome.runtime.sendMessage({ target: 'background', type: 'ended', tabId });
     });
-  tabs.set(tabId, { stream, source, chain });
+  tabs.set(tabId, { stream, source, chain, dry, wet, listenFilter, settings, listenBand: -1 });
   connectPre(tabs.get(tabId));
   if (c.state === 'suspended') await c.resume();
 }
@@ -155,6 +160,22 @@ function masterSpectrum(fftSize, where, tabId) {
   return { rate: ctx.sampleRate, db: out, playing: tab ? 1 : tabs.size };
 }
 
+function setListen(t, band) {
+  const now = ctx.currentTime;
+  if (band >= 0) {
+    const type = bandType(band);
+    const f = t.listenFilter;
+    f.type = type === 'lowshelf' ? 'lowpass' : type === 'highshelf' ? 'highpass' : 'bandpass';
+    f.frequency.setTargetAtTime(bandFreq(t.settings || {}, band), now, 0.005);
+    f.Q.setTargetAtTime(type === 'peaking' ? bandQ(t.settings || {}, band) : Math.SQRT1_2, now, 0.005);
+  }
+  if ((band >= 0) !== (t.listenBand >= 0)) {
+    t.dry.gain.setTargetAtTime(band >= 0 ? 0 : 1, now, 0.007);
+    t.wet.gain.setTargetAtTime(band >= 0 ? 1 : 0, now, 0.007);
+  }
+  t.listenBand = band;
+}
+
 function stop(tabId) {
   const t = tabs.get(tabId);
   if (!t) return;
@@ -162,6 +183,9 @@ function stop(tabId) {
   dropAnalysers(t);
   t.source.disconnect();
   t.chain.output.disconnect();
+  t.dry.disconnect();
+  t.wet.disconnect();
+  t.listenFilter.disconnect();
   t.stream.getTracks().forEach((tr) => tr.stop());
   tabs.delete(tabId);
 }
@@ -184,7 +208,17 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
   if (msg.type === 'set') {
     const t = tabs.get(msg.tabId);
-    if (t) applySettings(t.chain, msg.settings, audio());
+    if (t) {
+      applySettings(t.chain, msg.settings, audio());
+      t.settings = msg.settings;
+      if (t.listenBand >= 0) setListen(t, t.listenBand); // follows the band while you drag it
+    }
+    reply({ ok: !!t });
+    return false;
+  }
+  if (msg.type === 'listen') { // band index, or -1 to stop
+    const t = tabs.get(msg.tabId);
+    if (t) setListen(t, typeof msg.band === 'number' ? msg.band : -1);
     reply({ ok: !!t });
     return false;
   }

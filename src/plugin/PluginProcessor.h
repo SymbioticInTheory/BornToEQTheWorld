@@ -173,6 +173,11 @@ public:
     juce::String apoFolder() const { return apo.folder().getFullPathName(); }
     juce::String apoConfigText() const; // what BEQ's file in APO's config folder says now
 
+    // Hear only one filter while its point is held (Alt- or Ctrl-click on the graph).
+    void listenTo(const bteq::FilterSpec& f);
+    void stopListening();
+    bool listening() const { return listen.type.load() != 0; }
+
     juce::String selectRoom(const juce::String& scene);
     juce::String activeRoom() const;
     // The last BEQ room settings used (angle, speaker...), so a preset keeps them. Saved with the session.
@@ -335,6 +340,19 @@ private:
     std::atomic<bool> graphicReady { false };
 
     juce::SmoothedValue<float> trimGain;
+
+    // Listening to one filter: the output through a band pass at that filter's
+    // frequency and width (a low or high pass for a shelf), faded in and out.
+    struct Listen {
+        std::atomic<int> type { 0 }; // 0 off, 1 band pass, 2 low pass, 3 high pass
+        std::atomic<float> freq { 1000.0f }, q { 1.0f };
+        juce::SmoothedValue<float> mix { 0.0f };
+        double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+        float lastFreq = 0, lastQ = 0;
+        int lastType = 0;
+        double x1[2] {}, x2[2] {}, y1[2] {}, y2[2] {};
+    } listen;
+    void processListen(juce::AudioBuffer<float>&, int chans, int n);
     double sampleRate = 48000;
     int maxBlock = 512;
 

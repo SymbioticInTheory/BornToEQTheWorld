@@ -19,6 +19,10 @@ No headphone correction: just tone and volume, per tab.
   you used last.
 - Drag the bands (double-click for 0 dB) and the level. **Headroom** lowers the
   tab by the EQ's highest boost so boosts can't clip.
+- **Alt- or Ctrl-click** a band and hold to hear only that band: the tab goes
+  through a band pass at its frequency and Q (a low or high pass for the end
+  shelves) until you let go. It works on the spectrum window's points too,
+  where the other points hide while you drag one.
 - Each band's frequency (the number under it) and **Q** (its width) can be
   dragged up or down too; Shift for fine steps, double-click to reset. A band
   moves only between its neighbours' usual frequencies, and Q goes from 0.3
