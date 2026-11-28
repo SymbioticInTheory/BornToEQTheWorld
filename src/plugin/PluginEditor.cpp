@@ -1326,10 +1326,10 @@ BteqEditor::BteqEditor(BteqProcessor& p)
     roomButton.setTooltip("Room: speakers in front of you instead of sound inside your head (BEQ's own rooms, or your dearVR MIX's)");
     roomButton.onClick = [this] { showRoomMenu(); };
     content.addAndMakeVisible(roomButton);
-    moreButton.getProperties().set("kind", "small");
-    moreButton.setTooltip("Window size, low memory mode and dearVR room (also on a right-click anywhere)");
-    moreButton.onClick = [this] { showScaleMenu(true, &moreButton); };
-    content.addAndMakeVisible(moreButton);
+    roomSettingsButton.getProperties().set("kind", "small");
+    roomSettingsButton.setTooltip("Room settings: speaker angle, room, size, tone, balance and speaker");
+    roomSettingsButton.onClick = [this] { showRoomSettings(); };
+    content.addAndMakeVisible(roomSettingsButton);
     monoButton.getProperties().set("kind", "small");
     monoButton.setClickingTogglesState(true);
     monoButton.setTooltip("Listen in mono: both sides get the sum of left and right (before the room and the correction)");
@@ -1700,7 +1700,7 @@ void BteqEditor::layoutContent() {
     rFilters = { x, 452, rCorrection.getX() - 14 - x, bottom - 452 };
     if (!controls) rColour = rCorrection = rFilters = {};
     for (juce::Component* c : { (juce::Component*)&filters, (juce::Component*)&correction, (juce::Component*)&backgroundButton,
-                                (juce::Component*)&moreButton, (juce::Component*)&roomButton, (juce::Component*)&monoButton })
+                                (juce::Component*)&roomSettingsButton, (juce::Component*)&roomButton, (juce::Component*)&monoButton })
         c->setVisible(controls);
     for (auto& s : swatches) s.setVisible(controls);
     if (!controls) resetButton.setVisible(false);
@@ -1745,9 +1745,9 @@ void BteqEditor::layoutContent() {
     backgroundButton.setBounds(rColour.getRight() - 8 - 86, rColour.getCentreY() - 11, 86, 22);
     {   // bottom row of the correction box
         auto row = juce::Rectangle<int>(rCorrection.getX() + 14, rCorrection.getY() + 130, rCorrection.getWidth() - 28, 22);
-        moreButton.setBounds(row.removeFromRight(64));
+        monoButton.setBounds(row.removeFromRight(48));
         row.removeFromRight(6);
-        monoButton.setBounds(row.removeFromRight(52));
+        roomSettingsButton.setBounds(row.removeFromRight(56));
         row.removeFromRight(6);
         roomButton.setBounds(row);
     }
@@ -2109,7 +2109,7 @@ void BteqEditor::showRoomSettings() {
     auto panel = std::make_unique<RoomPanel>(proc, *theme, [safe](juce::String key) {
         if (safe != nullptr) safe->applyRoom(key);
     });
-    juce::CallOutBox::launchAsynchronously(std::move(panel), roomButton.getBounds(), &content);
+    juce::CallOutBox::launchAsynchronously(std::move(panel), roomSettingsButton.getBounds(), &content);
 }
 
 void BteqEditor::copyDearVrSettings() {

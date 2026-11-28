@@ -319,7 +319,7 @@ private:
     juce::TextButton collapseButton { juce::String::fromUTF8("\xc2\xab") }, expandButton { "Show" }; // the left side
     juce::TextButton savedButton;
     juce::TextButton backgroundButton { "Background" };
-    juce::TextButton roomButton, moreButton { juce::String::fromUTF8("More \xe2\x96\xbe") }; // in the correction box
+    juce::TextButton roomButton, roomSettingsButton { "Adjust" }; // in the correction box
     juce::TextButton monoButton { "Mono" };
     juce::TextButton controlsButton; // folds the boxes under the graph away
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> monoAttachment;
