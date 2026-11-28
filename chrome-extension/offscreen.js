@@ -5,6 +5,8 @@ let ctx = null;
 let master = null;       // master level for every tab, after each tab's own EQ and level
 let masterDb = 0;
 let masterMute = false;
+let mono = false;
+let stereoOut = null, monoOut = null; // after the master: one path as is, one summed to mono
 const tabs = new Map(); // tabId -> { stream, source, chain }
 
 function audio() {
@@ -12,9 +14,28 @@ function audio() {
     ctx = new AudioContext({ latencyHint: 'playback' });
     master = ctx.createGain();
     master.gain.value = masterMute ? 0 : Math.pow(10, masterDb / 20);
-    master.connect(ctx.destination);
+    // Mono: a one-channel node takes (L + R) / 2 and plays it on both sides, the
+    // same as BEQ's plugin. The two paths cross-fade so switching doesn't click.
+    stereoOut = ctx.createGain();
+    monoOut = ctx.createGain();
+    monoOut.channelCount = 1;
+    monoOut.channelCountMode = 'explicit';
+    monoOut.channelInterpretation = 'speakers';
+    stereoOut.gain.value = mono ? 0 : 1;
+    monoOut.gain.value = mono ? 1 : 0;
+    master.connect(stereoOut).connect(ctx.destination);
+    master.connect(monoOut).connect(ctx.destination);
   }
   return ctx;
+}
+
+function setMono(on, smooth = true) {
+  mono = !!on;
+  if (!master) return;
+  const t = ctx.currentTime;
+  for (const [node, v] of [[stereoOut, mono ? 0 : 1], [monoOut, mono ? 1 : 0]]) {
+    if (smooth) node.gain.setTargetAtTime(v, t, 0.007); else node.gain.value = v;
+  }
 }
 
 function setMaster(db, mute, smooth = true) {
@@ -149,11 +170,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.target !== 'offscreen') return false;
   if (msg.type === 'master') {
     setMaster(msg.db, msg.mute);
+    if (typeof msg.mono === 'boolean') setMono(msg.mono);
     reply({ ok: true });
     return false;
   }
   if (msg.type === 'start') {
     if (typeof msg.master === 'number') setMaster(msg.master, msg.masterMute, false);
+    if (typeof msg.mono === 'boolean') setMono(msg.mono, false);
     start(msg.tabId, msg.streamId, msg.settings)
       .then(() => reply({ ok: true }))
       .catch((e) => reply({ ok: false, error: String(e && e.message || e) }));

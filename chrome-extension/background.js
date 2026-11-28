@@ -43,7 +43,8 @@ async function sendMaster(tabs) {
   if (!Object.keys(tabs).length) return;   // no audio page open
   const { master = 0 } = await chrome.storage.local.get('master');
   const { masterMute = false } = await chrome.storage.session.get('masterMute');
-  try { await chrome.runtime.sendMessage({ target: 'offscreen', type: 'master', db: master, mute: masterMute }); } catch (_) {}
+  const { mono = false } = await chrome.storage.local.get('mono');
+  try { await chrome.runtime.sendMessage({ target: 'offscreen', type: 'master', db: master, mute: masterMute, mono }); } catch (_) {}
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -58,8 +59,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         await ensureOffscreen();
         const { master = 0 } = await chrome.storage.local.get('master');
         const { masterMute = false } = await chrome.storage.session.get('masterMute');
+        const { mono = false } = await chrome.storage.local.get('mono');
         const r = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'start', tabId: msg.tabId,
-                                                     streamId: msg.streamId, settings: msg.settings, master, masterMute });
+                                                     streamId: msg.streamId, settings: msg.settings, master, masterMute, mono });
         if (!r || !r.ok) { reply({ ok: false, error: (r && r.error) || 'Could not start' }); return; }
         tabs[msg.tabId] = msg.settings;
         await setTabs(tabs);
@@ -80,6 +82,11 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return;
       case 'master': // the mixer's master knob, for every tab that is on
         await chrome.storage.local.set({ master: msg.db });
+        await sendMaster(tabs);
+        reply({ ok: true });
+        return;
+      case 'mono': // every tab that is on, summed to mono after the master
+        await chrome.storage.local.set({ mono: !!msg.on });
         await sendMaster(tabs);
         reply({ ok: true });
         return;

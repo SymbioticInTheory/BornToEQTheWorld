@@ -30,7 +30,7 @@ Step 1 (DSP core) is done. Step 2 (headphone library) is in progress.
 
 ## Your own background
 
-Right-click anywhere in the plugin or standalone and pick a **Background**:
+Click **Background** next to the colour dots and pick one:
 Forest, five built-in ones (Sunset, Ocean, Neon, Moss, Concrete, drawn by
 `tools/make_backgrounds.py`), or **Your own image...**. BEQ keeps a copy next
 to `settings.xml` (in
@@ -57,6 +57,29 @@ With Equalizer APO on, the standalone writes the room to APO as well (files in
 `BEQ room` in APO's config folder, recorded at 44.1, 48, 88.2 and 96 kHz), so it
 works system-wide on a stereo device. **Room > Copy dearVR settings list** lists
 every setting dearVR exposes.
+
+## dearVR targets
+
+With dearVR MIX installed, the target list has a **dearVR (from your install)**
+group. BEQ copies dearVR's headphone filters (`hpc.dat`) once from
+`C:\ProgramData\DearReality\dearVRMix` into its own settings folder
+(`%APPDATA%\Born To EQ The World\dearVR`); nothing from dearVR is in this
+repository or the builds.
+
+- **dearVR**: the reference dearVR corrects its listed headphones to, worked
+  out as the median of oratory1990's measurement plus dearVR's filter over every
+  listed model BEQ can match. Works for any headphone.
+- **dearVR (exact)**: dearVR's own filter for this headphone, shown only for
+  headphones dearVR lists.
+
+## Mono, folding and the pop-out spectrum
+
+**Mono** in the correction box (also a host parameter, and the **Mono** button
+in the Chrome mixer) plays (L + R) / 2 on both sides, before the room and the
+correction. In the standalone with Equalizer APO on, it is written to APO too.
+**Controls ▴** above the graph folds the info and correction boxes away so the
+graph or spectrum fills the window. The pop-out spectrum has **EQ shown/hidden**
+to hide the My EQ curve drawn over it.
 
 ## Build and test
 

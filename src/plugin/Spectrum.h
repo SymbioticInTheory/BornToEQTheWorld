@@ -34,11 +34,12 @@ struct Settings {
     double lo = -69, hi = -12; // dB shown, bottom to top
     double fLo = 20, fHi = 20000;
     int open = 1;           // the pop-out's settings strip is showing
+    int showEq = 1;         // the pop-out draws My EQ over the spectrum (it plays either way)
 
     std::string toString() const {
         char b[256];
-        std::snprintf(b, sizeof b, "%d %d %d %g %d %g %g %g %g %g %g %g %d", where, view, window, avgMs, block, overlap, slope,
-                      smooth, lo, hi, fLo, fHi, open);
+        std::snprintf(b, sizeof b, "%d %d %d %g %d %g %g %g %g %g %g %g %d %d", where, view, window, avgMs, block, overlap, slope,
+                      smooth, lo, hi, fLo, fHi, open, showEq);
         return b;
     }
     static Settings fromString(const std::string& s) {
@@ -48,6 +49,8 @@ struct Settings {
             return d;
         if (!(in >> r.open)) r.open = 1;
         r.open = r.open ? 1 : 0;
+        if (!(in >> r.showEq)) r.showEq = 1;
+        r.showEq = r.showEq ? 1 : 0;
         r.where = std::clamp(r.where, 0, 2);
         r.view = std::clamp(r.view, 0, 2);
         r.window = std::clamp(r.window, 0, 1);
