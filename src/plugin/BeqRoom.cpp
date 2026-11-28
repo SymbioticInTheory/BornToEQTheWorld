@@ -187,7 +187,8 @@ struct Hrirs {
                 if (std::abs(std::log2(f[j] / f[i])) <= 1.0 / 6.0) { s += db[j]; w += 1.0; }
             smooth[i] = s / w;
         }
-        // Inverted; held below 150 Hz and above 16 kHz, where the measurement says little.
+        // Inverted; held below 150 Hz and above 16 kHz, where the measurement says
+        // little (the bass is set flat later, from the speakers' own sum).
         const double at1k = interpolateDb(f, smooth, 1000.0);
         const double lo = interpolateDb(f, smooth, 150.0), hi = interpolateDb(f, smooth, 16000.0);
         dfFreqs = f;
@@ -250,7 +251,8 @@ bool isBeq(const juce::String& key) { return key.startsWith("BEQ|"); }
 
 juce::String encode(const Settings& s) {
     juce::String k = "BEQ|angle=" + juce::String(juce::roundToInt(s.angle)) + "|amount=" + juce::String(s.amount, 2)
-                     + "|size=" + juce::String(s.size, 2);
+                     + "|size=" + juce::String(s.size, 2) + "|tone=" + juce::String(s.tone, 1)
+                     + "|balance=" + juce::String(s.balance == kDiffuseField ? 1 : 0);
     if (s.speaker.isNotEmpty()) k << "|speaker=" << s.speaker;
     return k;
 }
@@ -260,6 +262,8 @@ Settings decode(const juce::String& key) {
     s.angle = juce::jlimit(10.0f, 90.0f, field(key, "angle", 30.0f));
     s.amount = juce::jlimit(0.0f, 1.0f, field(key, "amount", 0.0f));
     s.size = juce::jlimit(0.0f, 1.0f, field(key, "size", 0.3f));
+    s.tone = juce::jlimit(-2.0f, 0.5f, field(key, "tone", 0.0f));
+    s.balance = field(key, "balance", 0.0f) > 0.5f ? kDiffuseField : kYourTarget;
     for (const auto& part : juce::StringArray::fromTokens(key, "|", ""))
         if (part.startsWith("speaker=")) s.speaker = part.fromFirstOccurrenceOf("=", false, false);
     return s;
@@ -470,6 +474,56 @@ bool render(const Settings& s, double fs, juce::AudioBuffer<float>& ir, juce::St
             }
             for (int i = 0; i < fade && i < total; ++i) o[(size_t)(total - 1 - i)] *= (float)i / (float)fade;
         }
+
+    // Balance. "Your target": a sound in the centre comes out flat, so the room
+    // keeps the tone of whatever headphone target you use and only adds the
+    // speakers' place and the room. "Diffuse field": the ears as they are, for a
+    // diffuse-field target (still flat below 250 Hz, where a head changes
+    // nothing but the measurement is unreliable). Then the Tone tilt.
+    if (s.balance != kRaw) {
+        Settings dry = s;
+        dry.amount = 0.0f;
+        dry.tone = 0.0f;
+        dry.speaker = {};
+        dry.balance = kRaw;
+        juce::AudioBuffer<float> centre;
+        if (!render(dry, fs, centre, error)) return false;
+        const size_t n = nextPow2(juce::jmax((size_t)16384, (size_t)centre.getNumSamples()));
+        std::vector<Cx> sum(n);
+        for (int i = 0; i < centre.getNumSamples() && (size_t)i < n; ++i)
+            sum[(size_t)i] = (double)centre.getSample(0, i) + (double)centre.getSample(2, i); // LL + RL
+        fft(sum, false);
+        std::vector<double> f, db, smooth;
+        for (size_t k = 1; k < n / 2; ++k) {
+            f.push_back((double)k * fs / (double)n);
+            db.push_back(10.0 * std::log10(juce::jmax(std::norm(sum[k]), 1e-12)));
+        }
+        // Third-octave smoothing, on a log grid of 1/48 octave.
+        std::vector<double> gf, gdb;
+        for (double hz = 20.0; hz <= juce::jmin(20000.0, fs * 0.45); hz *= std::pow(2.0, 1.0 / 48.0)) {
+            const auto lo = std::lower_bound(f.begin(), f.end(), hz * std::pow(2.0, -1.0 / 6.0));
+            const auto hi = std::upper_bound(f.begin(), f.end(), hz * std::pow(2.0, 1.0 / 6.0));
+            double p = 0.0;
+            int c = 0;
+            for (auto it = lo; it != hi; ++it) { p += std::pow(10.0, db[(size_t)(it - f.begin())] / 10.0); ++c; }
+            gf.push_back(hz);
+            gdb.push_back(c > 0 ? 10.0 * std::log10(p / c) : interpolateDb(f, db, hz));
+        }
+        const double ref = interpolateDb(gf, gdb, 1000.0);
+        const bool natural = s.balance == kDiffuseField;
+        const double slope = s.tone;
+        const auto balance = minimumPhase([&](double hz) {
+            double flat = juce::jlimit(-12.0, 12.0, ref - interpolateDb(gf, gdb, juce::jlimit(30.0, 18000.0, hz)));
+            if (natural) { // only the bass, faded out from 250 to 500 Hz
+                const double w = juce::jlimit(0.0, 1.0, std::log2(500.0 / juce::jmax(hz, 1.0)));
+                flat *= w;
+            }
+            const double tilt = juce::jlimit(-12.0, 8.0, slope * std::log2(juce::jlimit(30.0, 16000.0, hz) / 1000.0));
+            return flat + tilt;
+        }, fs, 14, 8192);
+        for (auto& sp : out)
+            for (auto& e : sp) e = convolve(e, balance);
+    }
 
     // The speaker's own sound, on every path.
     if (s.speaker.isNotEmpty()) {

@@ -307,13 +307,15 @@ ResponseGraph::ResponseGraph(BteqProcessor& p, const Theme& t) : proc(p), theme(
     addAndMakeVisible(advancedButton);
     correctionButton.getProperties().set("kind", "pill");
     correctionButton.setClickingTogglesState(true);
-    correctionButton.setTooltip("Turn the headphone correction off or on. My EQ and the preamp stay as they are.");
-    correctionButton.onStateChange = [this] {
+    correctionButton.setTooltip("Show or hide the correction curve on the graph. The sound doesn't change.");
+    correctionButton.setToggleState((proc.hiddenCurves & BteqProcessor::kHideSimpleCurve) == 0, juce::dontSendNotification);
+    correctionButton.onClick = [this] {
+        proc.hiddenCurves ^= BteqProcessor::kHideSimpleCurve;
+        correctionButton.setToggleState((proc.hiddenCurves & BteqProcessor::kHideSimpleCurve) == 0, juce::dontSendNotification);
+        dragIndex = -1;
         repaint();
-        if (auto* top = getTopLevelComponent()) top->repaint(); // the % readout shows Off
     };
     addChildComponent(correctionButton);
-    correctionAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.params, "correction", correctionButton);
     correctionButton.setVisible(!proc.advancedView);
     myEqButton.getProperties().set("kind", "pill");
     myEqButton.setClickingTogglesState(true);
@@ -496,7 +498,7 @@ void ResponseGraph::paint(juce::Graphics& g) {
         if (proc.editingMyEq) paintMyEq(g, myEqColour, 2.4f, true, false);
         return;
     }
-    paintEq(g, k, curveColour, 3.0f, true);
+    if ((proc.hiddenCurves & BteqProcessor::kHideSimpleCurve) == 0) paintEq(g, k, curveColour, 3.0f, true);
     if (proc.myEqActive()) paintMyEq(g, myEqColour.withAlpha(0.6f), 1.8f, false, true);
 }
 
@@ -732,6 +734,7 @@ void ResponseGraph::setNodeFilter(int index, const bteq::FilterSpec& f) {
 }
 
 int ResponseGraph::nodeAt(juce::Point<float> pos) const {
+    if (!proc.editingMyEq && !proc.advancedView && (proc.hiddenCurves & BteqProcessor::kHideSimpleCurve) != 0) return -1;
     double k = 1.0;
     const auto filters = nodeFilters(k);
     int best = -1;
@@ -1323,10 +1326,10 @@ BteqEditor::BteqEditor(BteqProcessor& p)
     roomButton.setTooltip("Room: speakers in front of you instead of sound inside your head (BEQ's own rooms, or your dearVR MIX's)");
     roomButton.onClick = [this] { showRoomMenu(); };
     content.addAndMakeVisible(roomButton);
-    moreButton.getProperties().set("kind", "small");
-    moreButton.setTooltip("Window size, low memory mode and dearVR room (also on a right-click anywhere)");
-    moreButton.onClick = [this] { showScaleMenu(true, &moreButton); };
-    content.addAndMakeVisible(moreButton);
+    roomSettingsButton.getProperties().set("kind", "small");
+    roomSettingsButton.setTooltip("Room settings: speaker angle, room, size, tone, balance and speaker");
+    roomSettingsButton.onClick = [this] { showRoomSettings(); };
+    content.addAndMakeVisible(roomSettingsButton);
     monoButton.getProperties().set("kind", "small");
     monoButton.setClickingTogglesState(true);
     monoButton.setTooltip("Listen in mono: both sides get the sum of left and right (before the room and the correction)");
@@ -1642,8 +1645,7 @@ void BteqEditor::paintContent(juce::Graphics& g) {
     const int pct = (int)std::round(proc.params.getRawParameterValue("amount")->load());
     g.setColour(Theme::textBright);
     g.setFont(theme->labelFont(36.0f).withExtraKerningFactor(0.0f));
-    const bool corrOff = proc.params.getRawParameterValue("correction")->load() < 0.5f;
-    g.drawText(corrOff ? juce::String("Off") : juce::String(pct) + "%", rCorrection.getRight() - 114, rCorrection.getY() + 8, 100, 38,
+    g.drawText(juce::String(pct) + "%", rCorrection.getRight() - 114, rCorrection.getY() + 8, 100, 38,
                juce::Justification::centredRight);
     g.setFont(theme->bodyFont(12.0f));
     g.setColour(Theme::muted);
@@ -1698,7 +1700,7 @@ void BteqEditor::layoutContent() {
     rFilters = { x, 452, rCorrection.getX() - 14 - x, bottom - 452 };
     if (!controls) rColour = rCorrection = rFilters = {};
     for (juce::Component* c : { (juce::Component*)&filters, (juce::Component*)&correction, (juce::Component*)&backgroundButton,
-                                (juce::Component*)&moreButton, (juce::Component*)&roomButton, (juce::Component*)&monoButton })
+                                (juce::Component*)&roomSettingsButton, (juce::Component*)&roomButton, (juce::Component*)&monoButton })
         c->setVisible(controls);
     for (auto& s : swatches) s.setVisible(controls);
     if (!controls) resetButton.setVisible(false);
@@ -1743,9 +1745,9 @@ void BteqEditor::layoutContent() {
     backgroundButton.setBounds(rColour.getRight() - 8 - 86, rColour.getCentreY() - 11, 86, 22);
     {   // bottom row of the correction box
         auto row = juce::Rectangle<int>(rCorrection.getX() + 14, rCorrection.getY() + 130, rCorrection.getWidth() - 28, 22);
-        moreButton.setBounds(row.removeFromRight(64));
+        monoButton.setBounds(row.removeFromRight(48));
         row.removeFromRight(6);
-        monoButton.setBounds(row.removeFromRight(52));
+        roomSettingsButton.setBounds(row.removeFromRight(56));
         row.removeFromRight(6);
         roomButton.setBounds(row);
     }
@@ -1926,6 +1928,17 @@ public:
         setup(angle, 10.0, 90.0, 5.0, settings.angle, "Speaker angle");
         setup(amount, 0.0, 100.0, 1.0, settings.amount * 100.0, "Room");
         setup(size, 0.0, 100.0, 1.0, settings.size * 100.0, "Room size");
+        setup(tone, -2.0, 0.5, 0.1, settings.tone, "Tone");
+        tone.setDoubleClickReturnValue(true, 0.0);
+        balance.setTitle("Tone of the room");
+        balance.addItem("Keep my headphone target's tone", 1);
+        balance.addItem("Natural ears (for a diffuse-field target)", 2);
+        balance.setSelectedId(settings.balance == BeqRoom::kDiffuseField ? 2 : 1, juce::dontSendNotification);
+        balance.onChange = [this] {
+            settings.balance = balance.getSelectedId() == 2 ? BeqRoom::kDiffuseField : BeqRoom::kYourTarget;
+            startTimer(10);
+        };
+        addAndMakeVisible(balance);
         speaker.setTitle("Speaker");
         fillSpeakers();
         speaker.onChange = [this] {
@@ -1935,7 +1948,7 @@ public:
             startTimer(10);
         };
         addAndMakeVisible(speaker);
-        setSize(330, 244);
+        setSize(330, 350);
     }
 
     void paint(juce::Graphics& g) override {
@@ -1951,20 +1964,26 @@ public:
         label(amount, "Room", amount.getValue() < 0.5 ? juce::String("Off: speakers only") : juce::String(juce::roundToInt(amount.getValue())) + "%");
         const double w = 3.2 + 10.8 * size.getValue() / 100.0;
         label(size, "Room size", juce::String(w * 1.25, 1) + juce::String::fromUTF8(" \xc3\x97 ") + juce::String(w, 1) + " m");
+        const double t = tone.getValue();
+        label(tone, "Tone", std::abs(t) < 0.05 ? juce::String("Flat")
+                                               : (t > 0 ? "+" : "") + juce::String(t, 1) + " dB/octave" + (t < 0 ? ", darker" : ", brighter"));
         g.setColour(Theme::soft);
         g.drawText("SPEAKER", 12, speaker.getY() - 20, getWidth() - 24, 18, juce::Justification::centredLeft);
+        g.drawText("BALANCE", 12, balance.getY() - 20, getWidth() - 24, 18, juce::Justification::centredLeft);
         g.setColour(Theme::muted);
         g.setFont(theme.bodyFont(12.0f));
-        g.drawText("Ears: MIT KEMAR. Best with a diffuse-field-like target.", 12, getHeight() - 22, getWidth() - 24, 18,
+        g.drawText("Ears: MIT KEMAR. Tone: negative is darker, like a real room.", 12, getHeight() - 22, getWidth() - 24, 18,
                    juce::Justification::centredLeft);
     }
 
     void resized() override {
         int y = 30;
-        for (auto* s : { &angle, &amount, &size }) {
+        for (auto* s : { &angle, &amount, &size, &tone }) {
             s->setBounds(8, y, getWidth() - 16, 22);
             y += 50;
         }
+        balance.setBounds(12, y, getWidth() - 24, 28);
+        y += 56;
         speaker.setBounds(12, y, getWidth() - 24, 28);
     }
 
@@ -1981,6 +2000,7 @@ private:
             settings.angle = (float)angle.getValue();
             settings.amount = (float)(amount.getValue() / 100.0);
             settings.size = (float)(size.getValue() / 100.0);
+            settings.tone = (float)tone.getValue();
             repaint();
             startTimer(250);
         };
@@ -2027,8 +2047,8 @@ private:
     const Theme& theme;
     std::function<void(juce::String)> onApply;
     BeqRoom::Settings settings;
-    juce::Slider angle, amount, size;
-    juce::ComboBox speaker;
+    juce::Slider angle, amount, size, tone;
+    juce::ComboBox speaker, balance;
     juce::StringArray names;
     std::unique_ptr<juce::FileChooser> chooser;
 };
@@ -2089,7 +2109,7 @@ void BteqEditor::showRoomSettings() {
     auto panel = std::make_unique<RoomPanel>(proc, *theme, [safe](juce::String key) {
         if (safe != nullptr) safe->applyRoom(key);
     });
-    juce::CallOutBox::launchAsynchronously(std::move(panel), roomButton.getBounds(), &content);
+    juce::CallOutBox::launchAsynchronously(std::move(panel), roomSettingsButton.getBounds(), &content);
 }
 
 void BteqEditor::copyDearVrSettings() {
