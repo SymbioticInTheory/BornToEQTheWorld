@@ -5,6 +5,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include "BeqRoom.h"
 #include "dsp/CurveLibrary.h"
 #include "dsp/GraphicEq.h"
 #include "dsp/HeadphoneLibrary.h"
@@ -174,7 +175,13 @@ public:
 
     juce::String selectRoom(const juce::String& scene);
     juce::String activeRoom() const;
+    // The last BEQ room settings used (angle, speaker...), so a preset keeps them. Saved with the session.
+    juce::String lastBeqRoom = BeqRoom::encode({});
     juce::StringArray roomScenes() const { return room.scenes(); }
+    // What the Room button shows: a dearVR scene's name, or the BEQ room's preset.
+    static juce::String roomName(const juce::String& scene) {
+        return BeqRoom::isBeq(scene) ? BeqRoom::describe(BeqRoom::decode(scene)) : scene;
+    }
 
     int accentIndex = 0; // UI colour choice, saved with the session
     bool editingMyEq = false;  // UI: graph and cards show My EQ

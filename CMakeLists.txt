@@ -79,6 +79,7 @@ if(BTEQ_BUILD_PLUGIN)
       resources/backgrounds/moss.jpg
       resources/backgrounds/concrete.jpg
       resources/lagrangian.png
+      resources/kemar_hrir.bin
       resources/fonts/PirataOne-Regular.ttf
       resources/fonts/BarlowCondensed-SemiBold.ttf
       resources/fonts/BarlowCondensed-Bold.ttf
@@ -108,6 +109,7 @@ if(BTEQ_BUILD_PLUGIN)
     src/plugin/ApoBridge.cpp
     src/plugin/DearVrRoom.cpp
     src/plugin/DearVrTargets.cpp
+    src/plugin/BeqRoom.cpp
     src/plugin/StandaloneAudio.cpp
     src/plugin/Loopback.cpp)
   target_include_directories(BornToEQTheWorld PRIVATE src)

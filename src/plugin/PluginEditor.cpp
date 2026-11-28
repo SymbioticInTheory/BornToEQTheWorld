@@ -1320,7 +1320,7 @@ BteqEditor::BteqEditor(BteqProcessor& p)
     backgroundButton.onClick = [this] { showBackgroundMenu(); };
     content.addAndMakeVisible(backgroundButton);
     roomButton.getProperties().set("kind", "small");
-    roomButton.setTooltip("dearVR room: run your installed dearVR MIX before BEQ's correction (its headphone compensation off)");
+    roomButton.setTooltip("Room: speakers in front of you instead of sound inside your head (BEQ's own rooms, or your dearVR MIX's)");
     roomButton.onClick = [this] { showRoomMenu(); };
     content.addAndMakeVisible(roomButton);
     moreButton.getProperties().set("kind", "small");
@@ -1908,36 +1908,188 @@ void BteqEditor::showBackgroundMenu() { showScaleMenu(false); }
 
 void BteqEditor::refreshRoomButton() {
     const auto room = proc.activeRoom();
-    const auto text = room.isEmpty() ? juce::String("Room: off") : "Room: " + room;
+    const auto text = room.isEmpty() ? juce::String("Room: off") : BteqProcessor::roomName(room); // lit when on
     if (roomButton.getButtonText() != text) roomButton.setButtonText(text);
-    roomButton.setTooltip(text + " (click to choose a room)");
+    roomButton.setTooltip((room.isEmpty() ? text : "Room: " + text) + " (click to choose a room)");
     roomButton.setToggleState(room.isNotEmpty(), juce::dontSendNotification);
 }
 
-// The dearVR room picker (the room button; also under right-click > dearVR room).
+namespace {
+// Sliders for BEQ's own room, in a call-out from the Room menu. Changes are
+// applied a moment after the last move, since each one works the room out again.
+class RoomPanel : public juce::Component, private juce::Timer {
+public:
+    RoomPanel(BteqProcessor& p, const Theme& t, std::function<void(juce::String)> apply)
+        : proc(p), theme(t), onApply(std::move(apply)) {
+        const auto active = proc.activeRoom();
+        settings = BeqRoom::isBeq(active) ? BeqRoom::decode(active) : BeqRoom::decode(proc.lastBeqRoom);
+        setup(angle, 10.0, 90.0, 5.0, settings.angle, "Speaker angle");
+        setup(amount, 0.0, 100.0, 1.0, settings.amount * 100.0, "Room");
+        setup(size, 0.0, 100.0, 1.0, settings.size * 100.0, "Room size");
+        speaker.setTitle("Speaker");
+        fillSpeakers();
+        speaker.onChange = [this] {
+            const int id = speaker.getSelectedId();
+            if (id == kImport) { importSpeaker(); return; }
+            settings.speaker = id <= 1 ? juce::String() : names[id - 2];
+            startTimer(10);
+        };
+        addAndMakeVisible(speaker);
+        setSize(330, 244);
+    }
+
+    void paint(juce::Graphics& g) override {
+        g.setFont(theme.labelFont(13.0f));
+        const auto label = [&](juce::Slider& s, const juce::String& name, const juce::String& value) {
+            const auto r = juce::Rectangle<int>(12, s.getY() - 20, getWidth() - 24, 18);
+            g.setColour(Theme::soft);
+            g.drawText(name.toUpperCase(), r, juce::Justification::centredLeft);
+            g.setColour(Theme::textBright);
+            g.drawText(value, r, juce::Justification::centredRight);
+        };
+        label(angle, "Speaker angle", juce::String(juce::roundToInt(angle.getValue())) + juce::String::fromUTF8("\xc2\xb0 each side"));
+        label(amount, "Room", amount.getValue() < 0.5 ? juce::String("Off: speakers only") : juce::String(juce::roundToInt(amount.getValue())) + "%");
+        const double w = 3.2 + 10.8 * size.getValue() / 100.0;
+        label(size, "Room size", juce::String(w * 1.25, 1) + juce::String::fromUTF8(" \xc3\x97 ") + juce::String(w, 1) + " m");
+        g.setColour(Theme::soft);
+        g.drawText("SPEAKER", 12, speaker.getY() - 20, getWidth() - 24, 18, juce::Justification::centredLeft);
+        g.setColour(Theme::muted);
+        g.setFont(theme.bodyFont(12.0f));
+        g.drawText("Ears: MIT KEMAR. Best with a diffuse-field-like target.", 12, getHeight() - 22, getWidth() - 24, 18,
+                   juce::Justification::centredLeft);
+    }
+
+    void resized() override {
+        int y = 30;
+        for (auto* s : { &angle, &amount, &size }) {
+            s->setBounds(8, y, getWidth() - 16, 22);
+            y += 50;
+        }
+        speaker.setBounds(12, y, getWidth() - 24, 28);
+    }
+
+private:
+    static constexpr int kImport = 1000;
+
+    void setup(juce::Slider& s, double lo, double hi, double step, double value, const juce::String& title) {
+        s.setSliderStyle(juce::Slider::LinearHorizontal);
+        s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+        s.setRange(lo, hi, step);
+        s.setValue(value, juce::dontSendNotification);
+        s.setTitle(title);
+        s.onValueChange = [this] {
+            settings.angle = (float)angle.getValue();
+            settings.amount = (float)(amount.getValue() / 100.0);
+            settings.size = (float)(size.getValue() / 100.0);
+            repaint();
+            startTimer(250);
+        };
+        addAndMakeVisible(s);
+    }
+
+    void fillSpeakers() {
+        names = BeqRoom::speakers();
+        speaker.clear(juce::dontSendNotification);
+        speaker.addItem("No speaker (flat)", 1);
+        for (int i = 0; i < names.size(); ++i) speaker.addItem(names[i], i + 2);
+        speaker.addSeparator();
+        speaker.addItem("Import speaker measurement...", kImport);
+        const int at = names.indexOf(settings.speaker);
+        speaker.setSelectedId(at >= 0 ? at + 2 : 1, juce::dontSendNotification);
+    }
+
+    void importSpeaker() {
+        chooser = std::make_unique<juce::FileChooser>("Speaker frequency response (text: frequency and dB on each line)",
+                                                      juce::File(), "*.txt;*.csv;*.frd");
+        juce::Component::SafePointer<RoomPanel> safe(this);
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                             [safe](const juce::FileChooser& fc) {
+            if (safe == nullptr) return;
+            const auto file = fc.getResult();
+            juce::String name, error;
+            if (file.existsAsFile() && BeqRoom::importSpeaker(file, name, error)) {
+                safe->settings.speaker = name;
+                safe->startTimer(10);
+            } else if (file.existsAsFile()) {
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Speaker", error, "OK");
+            }
+            safe->fillSpeakers();
+        });
+    }
+
+    void timerCallback() override {
+        if (juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown()) return; // still dragging
+        stopTimer();
+        onApply(BeqRoom::encode(settings));
+    }
+
+    BteqProcessor& proc;
+    const Theme& theme;
+    std::function<void(juce::String)> onApply;
+    BeqRoom::Settings settings;
+    juce::Slider angle, amount, size;
+    juce::ComboBox speaker;
+    juce::StringArray names;
+    std::unique_ptr<juce::FileChooser> chooser;
+};
+} // namespace
+
+// The room picker (the Room button): BEQ's own rooms, then dearVR's scenes.
 void BteqEditor::showRoomMenu() {
-    static constexpr int kOff = 1, kList = 2, kFirst = 100;
+    static constexpr int kOff = 1, kList = 2, kSettings = 3, kPreset = 50, kFirst = 100;
     auto rooms = proc.roomScenes();
     if (rooms.isEmpty()) rooms.add("Mix Room A"); // its scenes are listed once it has loaded
     juce::PopupMenu menu;
     const auto active = proc.activeRoom();
-    menu.addSectionHeader("dearVR room");
+    const auto current = BeqRoom::decode(BeqRoom::isBeq(active) ? active : proc.lastBeqRoom);
     menu.addItem(kOff, "Off", true, active.isEmpty());
+    menu.addSectionHeader("BEQ room");
+    const int numPresets = (int)std::size(BeqRoom::presets);
+    for (int i = 0; i < numPresets; ++i) {
+        const auto& p = BeqRoom::presets[(size_t)i];
+        const bool on = BeqRoom::isBeq(active) && std::abs(current.amount - p.amount) < 0.005f
+                        && (p.amount == 0.0f || std::abs(current.size - p.size) < 0.005f);
+        menu.addItem(kPreset + i, p.amount == 0.0f ? juce::String("Speakers only (crosstalk, no room)") : juce::String(p.name), true, on);
+    }
+    menu.addItem(kSettings, "Room settings (angle, room, speaker)...");
+    menu.addSectionHeader("dearVR room");
     for (int i = 0; i < rooms.size(); ++i) menu.addItem(kFirst + i, rooms[i], true, rooms[i] == active);
-    menu.addSeparator();
     menu.addItem(kList, "Copy dearVR settings list");
     juce::Component::SafePointer<BteqEditor> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&roomButton), [safe, rooms](int id) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&roomButton), [safe, rooms, current, numPresets](int id) {
         if (safe == nullptr || id <= 0) return;
         if (id == kList) { safe->copyDearVrSettings(); return; }
-        if (id != kOff && (id < kFirst || id >= kFirst + rooms.size())) return;
-        juce::MouseCursor::showWaitCursor(); // recording a room takes a moment the first time
-        const auto error = safe->proc.selectRoom(id == kOff ? juce::String() : rooms[id - kFirst]);
-        juce::MouseCursor::hideWaitCursor();
-        safe->refreshRoomButton();
-        if (error.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "dearVR room", error, "OK", safe.getComponent());
+        if (id == kSettings) { safe->showRoomSettings(); return; }
+        juce::String key;
+        if (id >= kPreset && id < kPreset + numPresets) {
+            auto s = current; // keeps your angle and speaker
+            s.amount = BeqRoom::presets[(size_t)(id - kPreset)].amount;
+            s.size = BeqRoom::presets[(size_t)(id - kPreset)].size;
+            key = BeqRoom::encode(s);
+        } else if (id >= kFirst && id < kFirst + rooms.size()) {
+            key = rooms[id - kFirst];
+        } else if (id != kOff) {
+            return;
+        }
+        safe->applyRoom(key);
     });
+}
+
+void BteqEditor::applyRoom(const juce::String& key) {
+    juce::MouseCursor::showWaitCursor(); // recording a dearVR room takes a moment the first time
+    const auto error = proc.selectRoom(key);
+    juce::MouseCursor::hideWaitCursor();
+    refreshRoomButton();
+    if (error.isNotEmpty())
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Room", error, "OK", this);
+}
+
+void BteqEditor::showRoomSettings() {
+    juce::Component::SafePointer<BteqEditor> safe(this);
+    auto panel = std::make_unique<RoomPanel>(proc, *theme, [safe](juce::String key) {
+        if (safe != nullptr) safe->applyRoom(key);
+    });
+    juce::CallOutBox::launchAsynchronously(std::move(panel), roomButton.getBounds(), &content);
 }
 
 void BteqEditor::copyDearVrSettings() {
@@ -1969,16 +2121,9 @@ void BteqEditor::showScaleMenu(bool withSizes, juce::Component* target) {
     static const char* builtIn[] = { "Sunset", "Ocean", "Neon", "Moss", "Concrete" };
     juce::String current;
     if (auto xml = juce::XmlDocument::parse(settingsFile())) current = xml->getStringAttribute("background");
-    static constexpr int kLowMemory = 1020, kRoomOff = 1021, kRoomFirst = 1100;
-    auto rooms = proc.roomScenes();
-    if (rooms.isEmpty()) rooms.add("Mix Room A");
+    static constexpr int kLowMemory = 1020, kRoom = 1021;
     if (withSizes) {
-        juce::PopupMenu roomMenu;
-        const auto active = proc.activeRoom();
-        roomMenu.addItem(kRoomOff, "Off", true, active.isEmpty());
-        for (int i = 0; i < rooms.size(); ++i)
-            roomMenu.addItem(kRoomFirst + i, rooms[i], true, rooms[i] == active);
-        menu.addSubMenu("dearVR room", roomMenu);
+        menu.addItem(kRoom, "Room...");
 
         menu.addSectionHeader("Memory");
         menu.addItem(kLowMemory, "Low memory mode (no background picture; headphone list freed while closed)", true, Theme::lowMemory);
@@ -1993,18 +2138,9 @@ void BteqEditor::showScaleMenu(bool withSizes, juce::Component* target) {
     auto options = juce::PopupMenu::Options();
     if (!withSizes) options = options.withTargetComponent(&backgroundButton);
     else if (target != nullptr) options = options.withTargetComponent(target);
-    menu.showMenuAsync(options, [safe, rooms](int id) {
+    menu.showMenuAsync(options, [safe](int id) {
         if (safe == nullptr || id <= 0) return;
-        if (id == kRoomOff || (id >= kRoomFirst && id < kRoomFirst + rooms.size())) {
-            juce::MouseCursor::showWaitCursor(); // recording a room takes a moment the first time
-            const auto error = safe->proc.selectRoom(id == kRoomOff ? juce::String() : rooms[id - kRoomFirst]);
-            juce::MouseCursor::hideWaitCursor();
-            safe->refreshRoomButton();
-            if (error.isNotEmpty())
-                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "dearVR room",
-                                                       error, "OK", safe.getComponent());
-            return;
-        }
+        if (id == kRoom) { safe->showRoomMenu(); return; }
         if (id == kImage) { safe->chooseBackground(); return; }
         if (id == kForest) { safe->useForest(); return; }
         if (id == kLowMemory) { safe->setLowMemory(!Theme::lowMemory); return; }

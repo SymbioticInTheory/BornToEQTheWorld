@@ -18,3 +18,12 @@ The first line of `headphones.tsv` records the AutoEQ commit used.
 commit: the raw measurements and target curves in AutoEQ's result CSVs and its
 `targets/` folder, resampled to the 127 GraphicEQ frequencies. It drives the
 plugin's advanced graph only and does not affect the sound.
+
+## Head measurements for the BEQ room
+
+`resources/kemar_hrir.bin` is packed by `tools/make_kemar.py` from the MIT KEMAR
+head-related impulse responses ("normal pinna" set): Bill Gardner and Keith
+Martin, *HRTF Measurements of a KEMAR Dummy-Head Microphone*, MIT Media Lab
+Perceptual Computing Technical Report #280, 1994. MIT provides these
+measurements free for any use with credit to the authors. The copy used is the
+one redistributed in the `slab` Python package (MIT licence).

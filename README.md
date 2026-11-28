@@ -39,10 +39,32 @@ to `settings.xml` (in
 haze over the image, and advanced-view curve colours that stay clear of the
 accent. **Forest** is the original.
 
+## BEQ room
+
+Click **Room** in the correction box. **BEQ room** puts two speakers in front
+of you instead of the sound sitting inside your head:
+
+- **Speakers only (crosstalk, no room)**: each speaker reaches both ears through
+  measured ears (MIT KEMAR), so the far ear hears it slightly later, quieter and
+  duller, as with real speakers.
+- **Studio, Control room, Living room, Live room, Hall**: the same speakers in a
+  room. The wall reflections each arrive from their own direction, followed by a
+  reverb tail that fades at the room's decay time.
+- **Room settings...**: the speaker angle (10 to 90 degrees each side), how much
+  room, the room size, and a speaker. **Import speaker measurement...** takes a
+  text file with a frequency (Hz) and level (dB) on each line (REW, Spinorama and
+  most CSV exports); BEQ keeps a copy in `%APPDATA%\Born To EQ The World\speakers`
+  and plays everything through that speaker's frequency response. It copies the
+  speaker's tone, not its distortion.
+
+The room is worked out in a fraction of a second and plays by convolution, also
+through Equalizer APO. It is diffuse-field equalised, so it sounds as intended
+with a diffuse-field-like headphone target.
+
 ## dearVR room monitoring
 
 Install dearVR MIX in a standard VST3 folder. Click **Room** in the correction
-box (or right-click > dearVR room) and pick a scene. Choose **Off** to turn the
+box and pick a scene under **dearVR room**. Choose **Off** to turn the
 room off. The scene is saved with the session.
 
 The first time a scene is used at a sample rate, BEQ records it from dearVR:
