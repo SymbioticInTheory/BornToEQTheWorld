@@ -177,6 +177,9 @@ public:
     void listenTo(const bteq::FilterSpec& f);
     void stopListening();
     bool listening() const { return listen.type.load() != 0; }
+    // The band you hear while listening, from lo to hi Hz (the band pass's -3 dB
+    // points, or up to / down from the corner of a low or high pass). False when off.
+    bool listenRegion(double& lo, double& hi, double& centre) const;
 
     juce::String selectRoom(const juce::String& scene);
     juce::String activeRoom() const;

@@ -389,6 +389,7 @@ void AnalyserPanel::paint(juce::Graphics& g) {
         g.reduceClipRegion(a.toNearestInt());
         paintSpectrum(g, a, analyser, accent);
     }
+    paintListenRegion(g, a, proc, theme, xOf, accent);
     if (s.showEq) paintMyEq(g);
     paintRangeBar(g);
     if (!analyser.hasData()) {
@@ -422,6 +423,33 @@ void AnalyserPanel::paint(juce::Graphics& g) {
         g.drawText(k.text(k.knob.getValue()) + (list ? juce::String::fromUTF8(" \xe2\x96\xbe") : juce::String()), kb.getCentreX() - 45,
                    kb.getBottom() + 2, 90, 16, juce::Justification::centred);
     }
+}
+
+void paintListenRegion(juce::Graphics& g, juce::Rectangle<float> a, const BteqProcessor& proc, const Theme& theme,
+                       const std::function<float(double)>& xOf, juce::Colour accent) {
+    double lo = 0, hi = 0, centre = 0;
+    if (!proc.listenRegion(lo, hi, centre)) return;
+    juce::Graphics::ScopedSaveState save(g);
+    g.reduceClipRegion(a.toNearestInt());
+    const float x0 = juce::jmax(a.getX(), xOf(lo)), x1 = juce::jmin(a.getRight(), xOf(hi));
+    if (x1 > x0) {
+        g.setGradientFill(juce::ColourGradient(accent.withAlpha(0.26f), 0, a.getY(), accent.withAlpha(0.08f), 0, a.getBottom(), false));
+        g.fillRect(juce::Rectangle<float>(x0, a.getY(), x1 - x0, a.getHeight()));
+    }
+    g.setColour(accent.withAlpha(0.75f));
+    for (double f : { lo, hi })
+        if (xOf(f) > a.getX() && xOf(f) < a.getRight()) g.drawLine(xOf(f), a.getY(), xOf(f), a.getBottom(), 1.5f);
+    const juce::String text = "HEARING " + (lo < 20 ? juce::String("BELOW ") + freqText(hi)
+                                            : hi > 20000 ? juce::String("ABOVE ") + freqText(lo)
+                                                         : freqText(lo) + " - " + freqText(hi));
+    g.setFont(theme.labelFont(12.0f));
+    const float w = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), text) + 16.0f;
+    const float cx = juce::jlimit(a.getX() + w * 0.5f + 4, a.getRight() - w * 0.5f - 4, (x0 + x1) * 0.5f);
+    const juce::Rectangle<float> tag(cx - w * 0.5f, a.getY() + 6, w, 18);
+    g.setColour(juce::Colour(0xd0101114));
+    g.fillRoundedRectangle(tag, 4.0f);
+    g.setColour(accent);
+    g.drawText(text, tag, juce::Justification::centred);
 }
 
 // ---------------------------------------------------------------------------

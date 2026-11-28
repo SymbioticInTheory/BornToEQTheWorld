@@ -1,5 +1,5 @@
 import { applyTheme, buildSwatches as buildThemeSwatches, loadTheme } from './theme.js';
-import { BANDS, BAND_LABELS, GAIN_RANGE, PRESETS, PEAK_Q, Q_MIN, Q_MAX, bandType, bandFreq, bandQ, freqRange, defaultSettings, responseDb, maxBoostDbFor, applyPreset } from './eq.js';
+import { BANDS, BAND_LABELS, GAIN_RANGE, PRESETS, PEAK_Q, Q_MIN, Q_MAX, bandType, bandFreq, bandQ, freqRange, defaultSettings, responseDb, maxBoostDbFor, applyPreset, drawListenRange } from './eq.js';
 
 // popup.html?tab=ID&from=mixer edits that tab inside the mixer window.
 const params = new URLSearchParams(location.search);
@@ -16,6 +16,7 @@ let theme = { accent: 0, image: null }; // colour, and your background image if 
 let folded = {};     // boxes you folded away: { graph, bands } (storage.local "folded")
 let analyserOn = false; // live spectrum on the curve (storage.local "analyser")
 let spectrum = null; // last { pre, post } from the audio page
+let listenBand = -1;  // the band you're hearing alone (Alt/Ctrl-click), shaded on the curve
 
 // ---------------------------------------------------------------- storage
 async function loadLocal() {
@@ -114,8 +115,12 @@ function buildBands() {
       col.classList.add('listening');
       col.setPointerCapture(e.pointerId);
       chrome.runtime.sendMessage({ target: 'offscreen', type: 'listen', tabId, band: i }).catch(() => {});
+      listenBand = i;
+      drawCurve();
       const stop = () => {
         col.classList.remove('listening');
+        listenBand = -1;
+        drawCurve();
         chrome.runtime.sendMessage({ target: 'offscreen', type: 'listen', tabId, band: -1 }).catch(() => {});
         col.removeEventListener('pointerup', stop);
         col.removeEventListener('pointercancel', stop);
@@ -201,6 +206,7 @@ function drawCurve() {
 
   const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
   if (spectrum && analyserOn && active) drawSpectrum(g, W, H, color);
+  if (listenBand >= 0) drawListenRange(g, x, W, H, settings, listenBand, color, 2);
 
   const { freqs, db } = curveData();
   const n = freqs.length;

@@ -114,7 +114,8 @@ While you drag a point (on the graph or the pop-out spectrum), the other
 points hide until you let go; they stay on. **Alt- or Ctrl-click** a point and
 hold to hear only that filter: the sound goes through a band pass at its
 frequency and width (a low or high pass for a shelf) until you let go, and
-follows the point if you drag it. In the standalone with Equalizer APO, APO
+follows the point if you drag it. The band you hear is shaded on the graph,
+with its range written above it. In the standalone with Equalizer APO, APO
 plays it the same way.
 **Controls ▴** above the graph folds the info and correction boxes away so the
 graph or spectrum fills the window. The pop-out spectrum has **EQ shown/hidden**
