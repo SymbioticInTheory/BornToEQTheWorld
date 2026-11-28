@@ -10,6 +10,7 @@
 #include "dsp/HeadphoneLibrary.h"
 #include "ApoBridge.h"
 #include "DearVrRoom.h"
+#include "DearVrTargets.h"
 #include "Spectrum.h"
 #include "Loopback.h"
 
@@ -131,6 +132,7 @@ public:
     juce::String matchedHeadphone() const { return matchName; }
     const Match& currentMatch() const { return match; }
     const bteq::CurveLibrary* curveLibrary(); // loaded on first use
+    const DearVrTargets::Curves* dearVrCurves(const bteq::HeadphoneProfile* p) const { return dearVr->curvesFor(p); }
 
     // Your own EQ on top of the correction: always parametric, not scaled by
     // the correction amount, saved with the session and with saved profiles.
@@ -177,6 +179,7 @@ public:
     int accentIndex = 0; // UI colour choice, saved with the session
     bool editingMyEq = false;  // UI: graph and cards show My EQ
     bool sidebarCollapsed = false, headphoneCollapsed = false, targetCollapsed = false; // UI, saved with the session
+    bool controlsCollapsed = false; // UI: the boxes under the graph hidden so the graph is taller, saved with the session
     bool advancedView = false; // UI: target and result curves, saved with the session
     bool analyserOn = false;   // UI: spectrum behind the curve, saved with the session
     // The analyser's input: the audio thread copies samples only while a view is registered.
@@ -253,6 +256,7 @@ private:
     const std::vector<double>& graphicFrequencies() const;
     static std::atomic<bool>& lowMemoryFlag();
     juce::SharedResourcePointer<CustomPresetStore> customs;
+    mutable juce::SharedResourcePointer<DearVrTargets> dearVr; // made from your dearVR install, message thread only
     bool customsDirty = false;
     bteq::HeadphoneProfile* selectedCustom(); // the selected profile if it is one of your presets
     juce::String uniqueCustomName(const juce::String& wanted, const bteq::HeadphoneProfile* except) const;
@@ -276,6 +280,8 @@ private:
     std::atomic<float>* bypassParam = nullptr;
     std::atomic<float>* modeParam = nullptr;
     std::atomic<float>* trimParam = nullptr;
+    std::atomic<float>* monoParam = nullptr;
+    juce::SmoothedValue<float> monoMix { 0.0f };
 
     // Engines are built on the message thread and swapped in on the audio
     // thread without blocking. A swap crossfades from the old engine over

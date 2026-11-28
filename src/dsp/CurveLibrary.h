@@ -62,6 +62,14 @@ public:
 
     bool hasMeasurement(const std::string& name) const { return byName.count(name) > 0; }
 
+    // Every headphone with at least one measurement.
+    std::vector<std::string> measuredNames() const {
+        std::vector<std::string> out;
+        out.reserve(byName.size());
+        for (const auto& [name, list] : byName) out.push_back(name);
+        return out;
+    }
+
     Curves find(const std::string& name, const std::string& source, const std::string& rig, bool originalPreset,
                 const std::string& target) const {
         Curves c;

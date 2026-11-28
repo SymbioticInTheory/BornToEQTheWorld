@@ -107,6 +107,7 @@ if(BTEQ_BUILD_PLUGIN)
     src/plugin/AnalyserWindow.cpp
     src/plugin/ApoBridge.cpp
     src/plugin/DearVrRoom.cpp
+    src/plugin/DearVrTargets.cpp
     src/plugin/StandaloneAudio.cpp
     src/plugin/Loopback.cpp)
   target_include_directories(BornToEQTheWorld PRIVATE src)

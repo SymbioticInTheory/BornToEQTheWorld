@@ -586,6 +586,9 @@ void ResponseGraph::paintAdvanced(juce::Graphics& g, const bteq::HeadphoneProfil
         matchOther.assign(m.otherMeasured.begin(), m.otherMeasured.end());
         c.measured = &matchOwn;
         c.target = &matchOther;
+    } else if (const auto* dv = proc.dearVrCurves(&p)) {
+        c.measured = &dv->measured;
+        c.target = &dv->target;
     } else if (curves != nullptr && (*curves)->loaded) {
         c = (*curves)->curves.find(p.name, p.source, p.rig, p.originalPreset, p.target);
     }
@@ -1306,9 +1309,18 @@ BteqEditor::BteqEditor(BteqProcessor& p)
     roomButton.onClick = [this] { showRoomMenu(); };
     content.addAndMakeVisible(roomButton);
     moreButton.getProperties().set("kind", "small");
-    moreButton.setTooltip("Window size, low memory mode, background and dearVR room (also on a right-click anywhere)");
+    moreButton.setTooltip("Window size, low memory mode and dearVR room (also on a right-click anywhere)");
     moreButton.onClick = [this] { showScaleMenu(true, &moreButton); };
     content.addAndMakeVisible(moreButton);
+    monoButton.getProperties().set("kind", "small");
+    monoButton.setClickingTogglesState(true);
+    monoButton.setTooltip("Listen in mono: both sides get the sum of left and right (before the room and the correction)");
+    content.addAndMakeVisible(monoButton);
+    monoAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.params, "mono", monoButton);
+    controlsButton.getProperties().set("kind", "small");
+    controlsButton.setTooltip("Hide the boxes under the graph for a taller graph and spectrum, or show them again");
+    controlsButton.onClick = [this] { toggleCollapse(3); };
+    content.addAndMakeVisible(controlsButton);
     refreshRoomButton();
 
     preampValue.setFont(theme->labelFont(16.0f));
@@ -1447,7 +1459,8 @@ void BteqEditor::refreshTargets() {
         juce::String lastHeading;
         for (size_t i = 0; i < profs.size(); ++i) {
             const auto* pr = profs[i];
-            const juce::String heading = BteqProcessor::isCustom(pr) ? juce::String("Your presets")
+            const juce::String heading = BteqProcessor::isCustom(pr)   ? juce::String("Your presets")
+                                       : DearVrTargets::isDearVr(pr) ? juce::String("dearVR (from your install)")
                                        : pr->originalPreset ? juce::String(pr->source) + "'s own presets"
                                                             : juce::String(pr->sourceLabel()) + " via AutoEQ";
             if (heading != lastHeading) {
@@ -1561,7 +1574,8 @@ void BteqEditor::paintContent(juce::Graphics& g) {
     heading(rTarget, "TARGET", proc.targetCollapsed, targetSummary(), 0);
     g.setFont(theme->labelFont(15.0f));
     g.setColour(Theme::muted);
-    g.drawText("CORRECTION", rCorrection.getX() + 14, rCorrection.getY() + 16, 120, 18, juce::Justification::centredLeft);
+    if (!rCorrection.isEmpty())
+        g.drawText("CORRECTION", rCorrection.getX() + 14, rCorrection.getY() + 16, 120, 18, juce::Justification::centredLeft);
 
 
     // Search icon.
@@ -1583,6 +1597,8 @@ void BteqEditor::paintContent(juce::Graphics& g) {
     } else if (p != nullptr) {
         if (proc.currentMatch().active) note = "Sounding like " + proc.matchedHeadphone();
         else if (proc.matchedHeadphone().isNotEmpty()) note = "No measurement to match with for this source";
+        else if (DearVrTargets::isDearVr(p)) note = p->target == DearVrTargets::kTarget ? "Curve from this headphone's measurement to dearVR's reference"
+                                                                                        : "dearVR's own filter for this headphone";
         else if (proc.graphicModeActive()) note = "Wavelet-style 127-point curve";
         else if (BteqProcessor::isCustom(p)) note = "Your preset \"" + juce::String(p->target) + "\": drag the values or points to shape it";
         else if (p->originalPreset && !proc.selectionEdited()) note = juce::String((int)p->parametric.filters.size()) + " filters, exactly as " + juce::String(p->source) + " published them";
@@ -1597,7 +1613,7 @@ void BteqEditor::paintContent(juce::Graphics& g) {
                    juce::Justification::centredRight, true); // the analyser buttons go under it
     } else {
         // Left side hidden: what is selected, then the note.
-        auto r = rSummary.withTrimmedLeft(74).withTrimmedRight(14 + 130).reduced(0, 5); // the analyser buttons on the right
+        auto r = rSummary.withTrimmedLeft(74).withTrimmedRight(14 + 130 + 104).reduced(0, 5); // the controls and analyser buttons on the right
         g.setColour(Theme::text);
         g.setFont(theme->bodyFont(14.0f, true));
         g.drawText(headphoneSummary() + "  /  " + targetSummary(), r.removeFromTop(19), juce::Justification::centredLeft, true);
@@ -1607,6 +1623,7 @@ void BteqEditor::paintContent(juce::Graphics& g) {
     }
 
     // Correction readouts.
+    if (rCorrection.isEmpty()) return paintLibraryProblem(g);
     const int pct = (int)std::round(proc.params.getRawParameterValue("amount")->load());
     g.setColour(Theme::textBright);
     g.setFont(theme->labelFont(36.0f).withExtraKerningFactor(0.0f));
@@ -1625,8 +1642,10 @@ void BteqEditor::paintContent(juce::Graphics& g) {
     g.setColour(Theme::text);
     g.drawText(formatDb(pre), rCorrection.getRight() - 114, rCorrection.getY() + 104, 100, 20,
                juce::Justification::centredRight);
+    paintLibraryProblem(g);
+}
 
-
+void BteqEditor::paintLibraryProblem(juce::Graphics& g) {
     if (!proc.libraryLoaded()) {
         g.setColour(juce::Colour(0xffFFB5A6));
         g.setFont(theme->bodyFont(14.0f));
@@ -1655,11 +1674,19 @@ void BteqEditor::layoutContent() {
     const int x = side ? left + sideW + 16 : left, right = 1062;
     rTabs = { x, top, 276, 48 };
     rSummary = side ? juce::Rectangle<int>() : juce::Rectangle<int>(rTabs.getRight() + gap, top, right - rTabs.getRight() - gap, 48);
-    rGraph = { x, 150, right - x, 290 };
+    const bool controls = !proc.controlsCollapsed;
+    rGraph = { x, 150, right - x, controls ? 290 : bottom - 150 };
     // Correction box, with the colour dots and the background button in their own small box under it.
     rColour = { 826, bottom - 36, 236, 36 };
     rCorrection = { 826, 452, 236, rColour.getY() - gap - 452 };
     rFilters = { x, 452, rCorrection.getX() - 14 - x, bottom - 452 };
+    if (!controls) rColour = rCorrection = rFilters = {};
+    for (juce::Component* c : { (juce::Component*)&filters, (juce::Component*)&correction, (juce::Component*)&backgroundButton,
+                                (juce::Component*)&moreButton, (juce::Component*)&roomButton, (juce::Component*)&monoButton })
+        c->setVisible(controls);
+    for (auto& s : swatches) s.setVisible(controls);
+    if (!controls) resetButton.setVisible(false);
+    controlsButton.setButtonText(juce::String::fromUTF8(controls ? "Controls \xe2\x96\xbe" : "Controls \xe2\x96\xb4"));
 
     const bool showHp = side && !proc.headphoneCollapsed, showTg = side && !proc.targetCollapsed;
     search.setVisible(showHp);
@@ -1681,8 +1708,10 @@ void BteqEditor::layoutContent() {
     graphicTab.setBounds(rTabs.getX() + 140, rTabs.getY() + 4, 132, 40);
     graph.setBounds(rGraph.reduced(12, 8));
     // Analyser buttons: under the status text, or right of the summary when the left side is hidden.
-    graph.placeAnalyserButtons(content, rSummary.isEmpty() ? juce::Rectangle<int>(rTabs.getRight() + 14, rTabs.getY() + 24, rGraph.getRight() - 12 - rTabs.getRight() - 14, 24)
-                                                           : juce::Rectangle<int>(rSummary.getX(), rSummary.getCentreY() - 12, rSummary.getWidth() - 14, 24));
+    const auto buttonRow = rSummary.isEmpty() ? juce::Rectangle<int>(rTabs.getRight() + 14, rTabs.getY() + 24, rGraph.getRight() - 12 - rTabs.getRight() - 14, 24)
+                                              : juce::Rectangle<int>(rSummary.getX(), rSummary.getCentreY() - 12, rSummary.getWidth() - 14, 24);
+    graph.placeAnalyserButtons(content, buttonRow);
+    controlsButton.setBounds(buttonRow.getRight() - 30 - 4 - 84 - 8 - 96, buttonRow.getY(), 96, 24); // left of the analyser buttons
     filters.setBounds(rFilters.reduced(12));
     correction.setBounds(rCorrection.getX() + 12, rCorrection.getY() + 58, rCorrection.getWidth() - 24, 26);
     preampValue.setBounds(808, 20, 100, 32);
@@ -1691,15 +1720,17 @@ void BteqEditor::layoutContent() {
     apoButton.setBounds(savedButton.getX() - 18 - 160, 21, 160, 30);
     const int shown = Theme::hasImage ? Theme::numAccents : Theme::numBuiltIn;
     const int dot = 20, dotGap = 4, dotsW = shown * dot + (shown - 1) * dotGap;
-    swatches[(size_t)Theme::imageAccent].setVisible(Theme::hasImage);
+    swatches[(size_t)Theme::imageAccent].setVisible(Theme::hasImage && controls);
     for (int i = 0; i < shown; ++i)
         swatches[(size_t)i].setBounds(rColour.getX() + 10 + i * (dot + dotGap), rColour.getCentreY() - dot / 2, dot, dot);
     juce::ignoreUnused(dotsW);
     backgroundButton.setBounds(rColour.getRight() - 8 - 86, rColour.getCentreY() - 11, 86, 22);
     {   // bottom row of the correction box
         auto row = juce::Rectangle<int>(rCorrection.getX() + 14, rCorrection.getY() + 130, rCorrection.getWidth() - 28, 22);
-        moreButton.setBounds(row.removeFromRight(76));
-        row.removeFromRight(8);
+        moreButton.setBounds(row.removeFromRight(64));
+        row.removeFromRight(6);
+        monoButton.setBounds(row.removeFromRight(52));
+        row.removeFromRight(6);
         roomButton.setBounds(row);
     }
 }
@@ -1708,6 +1739,10 @@ void BteqEditor::toggleCollapse(int what) {
     if (what == 0) proc.sidebarCollapsed = !proc.sidebarCollapsed;
     if (what == 1) proc.headphoneCollapsed = !proc.headphoneCollapsed;
     if (what == 2) proc.targetCollapsed = !proc.targetCollapsed;
+    if (what == 3) {
+        proc.controlsCollapsed = !proc.controlsCollapsed;
+        if (!proc.controlsCollapsed) refreshEditing(); // the reset button again, if it applies
+    }
     layoutContent();
     content.repaint();
 }
@@ -1720,6 +1755,7 @@ juce::String BteqEditor::targetSummary() const {
     const auto* p = proc.selectedProfile();
     if (p == nullptr) return "None chosen";
     if (proc.currentMatch().active) return "Sounding like " + proc.matchedHeadphone();
+    if (DearVrTargets::isDearVr(p)) return juce::String(p->target);
     const juce::String from = p->originalPreset ? juce::String(p->source) + "'s own preset" : juce::String(p->sourceLabel());
     return juce::String(p->target) + " (" + from + ")";
 }
@@ -1858,6 +1894,7 @@ void BteqEditor::refreshRoomButton() {
     const auto room = proc.activeRoom();
     const auto text = room.isEmpty() ? juce::String("Room: off") : "Room: " + room;
     if (roomButton.getButtonText() != text) roomButton.setButtonText(text);
+    roomButton.setTooltip(text + " (click to choose a room)");
     roomButton.setToggleState(room.isNotEmpty(), juce::dontSendNotification);
 }
 
@@ -1929,13 +1966,13 @@ void BteqEditor::showScaleMenu(bool withSizes, juce::Component* target) {
 
         menu.addSectionHeader("Memory");
         menu.addItem(kLowMemory, "Low memory mode (no background picture; headphone list freed while closed)", true, Theme::lowMemory);
-        menu.addSectionHeader("Background");
+    } else { // backgrounds only on the Background button
+        menu.addItem(kForest, "Forest", true, !Theme::hasImage);
+        for (int i = 0; i < 5; ++i)
+            menu.addItem(kBuiltIn + i, builtIn[i], true, Theme::hasImage && current == builtIn[i]);
+        menu.addItem(kImage, Theme::hasImage && current == "custom" ? "Your own image (choose another)..." : "Your own image...",
+                     true, Theme::hasImage && current == "custom");
     }
-    menu.addItem(kForest, "Forest", true, !Theme::hasImage);
-    for (int i = 0; i < 5; ++i)
-        menu.addItem(kBuiltIn + i, builtIn[i], true, Theme::hasImage && current == builtIn[i]);
-    menu.addItem(kImage, Theme::hasImage && current == "custom" ? "Your own image (choose another)..." : "Your own image...",
-                 true, Theme::hasImage && current == "custom");
     juce::Component::SafePointer<BteqEditor> safe(this);
     auto options = juce::PopupMenu::Options();
     if (!withSizes) options = options.withTargetComponent(&backgroundButton);
@@ -2094,7 +2131,7 @@ void BteqEditor::refreshEditing() {
         const auto text = formatDb(proc.preampSettingDb());
         if (preampValue.getText() != text) preampValue.setText(text, juce::dontSendNotification);
     }
-    resetButton.setVisible(proc.editingMyEq ? proc.myEqEdited() : proc.selectionEdited());
+    resetButton.setVisible(!proc.controlsCollapsed && (proc.editingMyEq ? proc.myEqEdited() : proc.selectionEdited()));
     resetButton.setTooltip(proc.editingMyEq ? "Set every My EQ band back to 0 dB"
                                             : "Go back to the published settings for this target");
     preampKnob.setVisible(p != nullptr);

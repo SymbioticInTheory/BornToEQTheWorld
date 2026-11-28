@@ -222,6 +222,7 @@ private:
     void mouseDown(const juce::MouseEvent&) override; // right-clicks anywhere in the window
     void showScaleMenu(bool withSizes = true, juce::Component* target = nullptr);
     void showRoomMenu();
+    void paintLibraryProblem(juce::Graphics&);
     void copyDearVrSettings();
     void refreshRoomButton();
     void showBackgroundMenu();
@@ -316,6 +317,9 @@ private:
     juce::TextButton savedButton;
     juce::TextButton backgroundButton { "Background" };
     juce::TextButton roomButton, moreButton { juce::String::fromUTF8("More \xe2\x96\xbe") }; // in the correction box
+    juce::TextButton monoButton { "Mono" };
+    juce::TextButton controlsButton; // folds the boxes under the graph away
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> monoAttachment;
     juce::TextButton apoButton; // standalone only: send the EQ to Equalizer APO
     juce::String shownApoError;
     juce::String loadedSavedName;      // the saved profile shown on the dropdown

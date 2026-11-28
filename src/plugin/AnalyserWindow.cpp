@@ -119,7 +119,7 @@ AnalyserPanel::AnalyserPanel(BteqProcessor& p, const Theme& t, juce::LookAndFeel
     resetButton.onClick = [this] { analyser.reset(); repaint(); };
     defaultsButton.setTooltip("Back to the mastering defaults: 6 s average, 8192, 88%, 4.5 dB/oct, 2/3 oct, -69 to -12 dB");
     defaultsButton.onClick = [this] { change([](Settings& s) { const int open = s.open; s = Settings {}; s.open = open; }); };
-    for (auto* b : { &myEqButton, &foldButton }) {
+    for (auto* b : { &myEqButton, &foldButton, &showEqButton }) {
         b->getProperties().set("kind", "pill");
         addAndMakeVisible(b);
     }
@@ -127,6 +127,8 @@ AnalyserPanel::AnalyserPanel(BteqProcessor& p, const Theme& t, juce::LookAndFeel
     myEqButton.setTooltip("My EQ, drawn over the spectrum: drag its points to tune it (scroll on one for Q, double-click "
                           "to switch it off). This turns My EQ on or off.");
     myEqButton.onClick = [this] { proc.setMyEqOn(myEqButton.getToggleState()); repaint(); };
+    showEqButton.setTooltip("Draw My EQ over the spectrum, or hide it to see only the spectrum. My EQ keeps playing either way.");
+    showEqButton.onClick = [this] { change([](Settings& s) { s.showEq = s.showEq ? 0 : 1; }); repaint(); };
     foldButton.setTooltip("Show or hide the analyser settings");
     foldButton.onClick = [this] { change([](Settings& s) { s.open = s.open ? 0 : 1; }); resized(); };
 
@@ -218,6 +220,8 @@ void AnalyserPanel::refreshControls() {
     const auto& s = analyser.settings;
     foldButton.setButtonText(juce::String::fromUTF8(s.open ? "Settings \xe2\x96\xbe" : "Settings \xe2\x96\xb8"));
     myEqButton.setToggleState(proc.myEq().on, juce::dontSendNotification);
+    showEqButton.setButtonText(s.showEq ? "EQ shown" : "EQ hidden");
+    showEqButton.setToggleState(s.showEq != 0, juce::dontSendNotification);
     const bool open = s.open != 0;
     for (juce::Component* c : { (juce::Component*)&whereButton, (juce::Component*)&viewButton, (juce::Component*)&windowButton,
                                 (juce::Component*)&blockButton, (juce::Component*)&resetButton, (juce::Component*)&defaultsButton })
@@ -311,6 +315,7 @@ void AnalyserPanel::paintRangeBar(juce::Graphics& g) {
 void AnalyserPanel::resized() {
     foldButton.setBounds(getWidth() - 14 - 104, 6, 104, 24);
     myEqButton.setBounds(foldButton.getX() - 8 - 76, 6, 76, 24);
+    showEqButton.setBounds(myEqButton.getX() - 8 - 96, 6, 96, 24);
     auto r = getLocalBounds().reduced(14, 10);
     controlsArea = analyser.settings.open ? r.removeFromBottom(108) : juce::Rectangle<int>();
     if (controlsArea.isEmpty()) return;
@@ -384,7 +389,7 @@ void AnalyserPanel::paint(juce::Graphics& g) {
         g.reduceClipRegion(a.toNearestInt());
         paintSpectrum(g, a, analyser, accent);
     }
-    paintMyEq(g);
+    if (s.showEq) paintMyEq(g);
     paintRangeBar(g);
     if (!analyser.hasData()) {
         g.setColour(Theme::soft);
@@ -401,7 +406,7 @@ void AnalyserPanel::paint(juce::Graphics& g) {
         const auto c = analyser.curve(s.view != 2, points);
         g.setColour(Theme::text);
         g.setFont(theme.condFont(15.0f));
-        g.drawText(freqText(f) + "   " + juce::String(c[(size_t)j], 1) + " dB", myEqButton.getX() - 270, 8, 256, 20,
+        g.drawText(freqText(f) + "   " + juce::String(c[(size_t)j], 1) + " dB", showEqButton.getX() - 270, 8, 256, 20,
                    juce::Justification::centredRight);
     }
     // Knob names and values.
@@ -438,6 +443,7 @@ float AnalyserPanel::eqY(double db) const {
 }
 juce::Point<float> AnalyserPanel::nodePos(const bteq::FilterSpec& f) const { return { xOf(f.fc), eqY(f.gainDb) }; }
 int AnalyserPanel::nodeAt(juce::Point<float> p) const {
+    if (!analyser.settings.showEq) return -1; // hidden: nothing to drag
     const auto bands = proc.myEq().bands;
     int best = -1;
     float bestDist = 12.0f;

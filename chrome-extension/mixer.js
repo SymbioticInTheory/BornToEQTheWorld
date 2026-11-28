@@ -188,6 +188,7 @@ const MASTER_MIN = -30, MASTER_MAX = 6;
 let masterDb = 0;
 let masterTimer = null;
 let masterMute = false;
+let mono = false;
 
 function knobPoint(a, r) {   // angle in degrees, 0 = straight up
   const t = (a - 90) * Math.PI / 180;
@@ -210,6 +211,7 @@ function drawKnob() {
   $('masterMute').classList.toggle('on', masterMute);
   $('masterMute').textContent = masterMute ? 'Muted' : 'Mute';
   $('knob').classList.toggle('muted', masterMute);
+  $('mono').classList.toggle('on', mono);
 }
 
 function setMasterDb(db) {
@@ -239,6 +241,11 @@ function buildKnob() {
     masterMute = !masterMute;
     drawKnob();
     await send({ type: 'masterMute', on: masterMute });
+  });
+  $('mono').addEventListener('click', async () => {
+    mono = !mono;
+    drawKnob();
+    await send({ type: 'mono', on: mono });
   });
   knob.addEventListener('wheel', (e) => { e.preventDefault(); setMasterDb(masterDb + (e.deltaY < 0 ? 0.5 : -0.5)); }, { passive: false });
   knob.addEventListener('keydown', (e) => {
@@ -316,10 +323,11 @@ function buildSizeMenu(initial) {
 
 // ---------------------------------------------------------------- start
 async function init() {
-  const s = await chrome.storage.local.get(['profiles', 'lastSettings', 'master', 'mixerScale']);
+  const s = await chrome.storage.local.get(['profiles', 'lastSettings', 'master', 'mixerScale', 'mono']);
   buildSizeMenu(s.mixerScale ?? 1);
   theme = await loadTheme();
   masterDb = s.master ?? 0;
+  mono = !!s.mono;
   masterMute = !!(await chrome.storage.session.get('masterMute')).masterMute;
   profiles = s.profiles || {};
   lastSettings = s.lastSettings || null;
@@ -333,6 +341,7 @@ async function init() {
     if (area === 'local') {
       if (changes.accent || changes.bgImage || changes.imageColours || changes.bgName)
         loadTheme().then((t) => { theme = t; applyTheme(); });
+      if (changes.mono) { mono = !!changes.mono.newValue; drawKnob(); }
       if (changes.lastSettings) lastSettings = changes.lastSettings.newValue || null;
       if (changes.profiles) {
         profiles = changes.profiles.newValue || {};

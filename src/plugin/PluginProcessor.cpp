@@ -24,7 +24,7 @@ CurvesHolder::CurvesHolder() {
 }
 
 namespace {
-const juce::String kAmount = "amount", kBypass = "bypass", kMode = "mode", kTrim = "trim";
+const juce::String kAmount = "amount", kBypass = "bypass", kMode = "mode", kTrim = "trim", kMono = "mono";
 
 juce::String profileKey(const bteq::HeadphoneProfile& p) {
     return juce::String(p.source) + "|" + juce::String(p.rig) + "|" + (p.originalPreset ? "O" : "A") + "|" +
@@ -251,6 +251,16 @@ std::vector<const bteq::HeadphoneProfile*> BteqProcessor::profilesFor(const juce
                 if (const auto idx = l.library.headphoneIndex(name)) out = l.library.profilesFor(*idx);
         }
     }
+    // dearVR's targets, when dearVR is (or was) installed.
+    if (dearVr->load(graphicFrequencies())) {
+        if (dearVr->cached(name)) {
+            for (const auto* p : dearVr->cachedProfilesFor(name)) out.push_back(p);
+        } else {
+            juce::SharedResourcePointer<CurvesHolder> curves; // the measurements, just while these are worked out
+            if (curves->loaded)
+                for (const auto* p : dearVr->profilesFor(name, curves->curves)) out.push_back(p);
+        }
+    }
     for (const auto& c : customs->presets)
         if (c.name == name) out.push_back(&c);
     return out;
@@ -383,6 +393,7 @@ BteqProcessor::BteqProcessor()
     bypassParam = params.getRawParameterValue(kBypass);
     modeParam = params.getRawParameterValue(kMode);
     trimParam = params.getRawParameterValue(kTrim);
+    monoParam = params.getRawParameterValue(kMono);
     myEqSettings.bands = defaultMyEqBands();
     standaloneUi = wrapperType == wrapperType_Standalone;
     startTimerHz(30);
@@ -404,6 +415,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BteqProcessor::createLayout(
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { kTrim, 1 }, "Output trim", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { kMono, 1 }, "Mono", false));
     return layout;
 }
 
@@ -966,7 +978,9 @@ juce::String BteqProcessor::apoConfigText() const {
     if (p != nullptr)
         lines.push_back("# " + (headphoneName + " | " + juce::String(p->source) + (p->rig.empty() ? "" : " (" + juce::String(p->rig) + ")")
                                 + " | " + juce::String(p->target) + (match.active ? " | sounds like " + matchName : "")).toStdString());
-    // The room first, as in the plugin, and not affected by Bypass. Each input
+    // Mono first, as in the plugin, and not affected by Bypass.
+    if (monoParam->load() > 0.5f) lines.push_back("Copy: L=0.5*L+0.5*R R=0.5*L+0.5*R");
+    // The room next, as in the plugin, and not affected by Bypass. Each input
     // side is copied to a spare channel so both of its paths can be convolved,
     // then the two paths into each ear are added together.
     const auto scene = activeRoom();
@@ -1133,6 +1147,8 @@ void BteqProcessor::prepareToPlay(double sr, int samplesPerBlock) {
     fadeBuffer.setSize(2, juce::jmax(1, samplesPerBlock));
     fadeLength = juce::jmax(1, juce::roundToInt(sr * 0.02));
     trimGain.reset(sr, 0.02);
+    monoMix.reset(sr, 0.02);
+    monoMix.setCurrentAndTargetValue(monoParam->load() > 0.5f ? 1.0f : 0.0f);
     trimGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(trimParam->load()));
     rebuild(true);
     room.prepare(sr, samplesPerBlock, getTotalNumInputChannels() == 2 && getTotalNumOutputChannels() == 2);
@@ -1229,6 +1245,17 @@ void BteqProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     // The analyser, when one is showing: the input before any correction (or the output, below).
     const bool tapping = spectrumTap.wanted() && !spectrumTap.external.load(); // the loopback feeds it instead
     if (tapping && spectrumTap.where.load() == 0) spectrumTap.write(buffer.getArrayOfReadPointers(), chans, n);
+    // Mono: both sides get the sum, before the room and the correction. Faded over 20 ms.
+    monoMix.setTargetValue(monoParam->load() > 0.5f ? 1.0f : 0.0f);
+    if (chans == 2 && (monoMix.isSmoothing() || monoMix.getCurrentValue() > 0.0f)) {
+        auto* l = buffer.getWritePointer(0);
+        auto* r = buffer.getWritePointer(1);
+        for (int i = 0; i < n; ++i) {
+            const float m = 0.5f * monoMix.getNextValue(), a = l[i], b = r[i];
+            l[i] = a * (1.0f - m) + b * m;
+            r[i] = b * (1.0f - m) + a * m;
+        }
+    }
     if (!apoRunning.load()) room.process(buffer);
     bool usedGraphic = false, usedEq = false, usedExtra = false;
     if (!bypass) {
@@ -1272,6 +1299,7 @@ void BteqProcessor::getStateInformation(juce::MemoryBlock& destData) {
     state.setProperty("editingMyEq", editingMyEq, nullptr);
     state.setProperty("sidebarCollapsed", sidebarCollapsed, nullptr);
     state.setProperty("headphoneCollapsed", headphoneCollapsed, nullptr);
+    state.setProperty("controlsCollapsed", controlsCollapsed, nullptr);
     state.setProperty("targetCollapsed", targetCollapsed, nullptr);
     if (standaloneUi) state.setProperty("apoOutput", apoWanted, nullptr);
     state.setProperty("dearVrRoom", activeRoom(), nullptr);
@@ -1332,6 +1360,7 @@ void BteqProcessor::setStateInformation(const void* data, int sizeInBytes) {
     editingMyEq = (bool)state.getProperty("editingMyEq", false);
     sidebarCollapsed = (bool)state.getProperty("sidebarCollapsed", false);
     headphoneCollapsed = (bool)state.getProperty("headphoneCollapsed", false);
+    controlsCollapsed = (bool)state.getProperty("controlsCollapsed", false);
     targetCollapsed = (bool)state.getProperty("targetCollapsed", false);
     readMyEq(state);
     if (standaloneUi) apoWanted = (bool)state.getProperty("apoOutput", false); // started by the timer

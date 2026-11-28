@@ -69,7 +69,7 @@ private:
     float mouseX = -1;
 
     juce::TextButton whereButton, viewButton, windowButton, blockButton, resetButton { "Reset" }, defaultsButton { "Defaults" };
-    juce::TextButton myEqButton { "My EQ" }, foldButton;
+    juce::TextButton myEqButton { "My EQ" }, foldButton, showEqButton;
     struct Knob {
         ValueKnob knob;
         juce::String name;
