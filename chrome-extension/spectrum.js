@@ -220,7 +220,7 @@ async function poll(now) {
   polling = false;
   idle = !r || !r.playing || !r.db;
   $('idle').hidden = !idle;
-  if (!r) return;
+  if (!r || !r.db) return; // nothing playing yet, or the chosen tab stopped
   rate = r.rate;
   const n = r.db.length;
   if (!avg || avg.length !== n) { avg = new Float64Array(n); live = new Float64Array(n); frames = 0; }
