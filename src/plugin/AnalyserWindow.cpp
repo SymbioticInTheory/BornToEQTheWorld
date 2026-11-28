@@ -487,6 +487,7 @@ void AnalyserPanel::paintMyEq(juce::Graphics& g) {
     for (int i = 0; i < (int)mine.bands.size(); ++i) {
         const auto& f = mine.bands[(size_t)i];
         if (f.type == bteq::FilterType::LowPass) continue;
+        if (dragIndex >= 0 && i != dragIndex) continue; // only the point you hold
         const auto p = nodePos(f);
         if (!a.expanded(9).contains(p)) continue;
         const auto nc = f.enabled ? c : c.withMultipliedAlpha(0.35f);
@@ -534,9 +535,16 @@ void AnalyserPanel::mouseDown(const juce::MouseEvent& e) {
         return;
     }
     dragIndex = nodeAt(e.position);
+    // Alt- or Ctrl-click: hear only this band while the button is held.
+    if (dragIndex >= 0 && (e.mods.isAltDown() || e.mods.isCtrlDown())) proc.listenTo(proc.myEq().bands[(size_t)dragIndex]);
     repaint();
 }
-void AnalyserPanel::mouseUp(const juce::MouseEvent&) { dragIndex = -1; rangeDrag = 0; repaint(); }
+void AnalyserPanel::mouseUp(const juce::MouseEvent&) {
+    dragIndex = -1;
+    rangeDrag = 0;
+    proc.stopListening();
+    repaint();
+}
 void AnalyserPanel::mouseDrag(const juce::MouseEvent& e) {
     if (rangeDrag != 0) {
         const double dbPerPx = (kRangeTop - kRangeBottom) / rangeBar().getHeight() * (e.mods.isShiftDown() ? 0.25 : 1.0);
@@ -553,6 +561,7 @@ void AnalyserPanel::mouseDrag(const juce::MouseEvent& e) {
         b.fc = f < 1000 ? std::round(f) : std::round(f / 10.0) * 10.0;
         b.gainDb = juce::jlimit(-20.0, 20.0, std::round(db * 10.0) / 10.0);
     });
+    if (proc.listening()) proc.listenTo(proc.myEq().bands[(size_t)dragIndex]);
     mouseX = (float)e.position.x;
 }
 void AnalyserPanel::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) {

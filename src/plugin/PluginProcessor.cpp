@@ -1043,6 +1043,11 @@ juce::String BteqProcessor::apoConfigText() const {
     }
     lines.push_back("Preamp: " + bteq::apo::num(preamp, 3) + " dB");
     lines.insert(lines.end(), body.begin(), body.end());
+    if (const int t = listen.type.load(); t != 0) { // listening to one filter
+        lines.push_back("# Listening to one filter");
+        lines.push_back(t == 1 ? "Filter: ON BP Fc " + bteq::apo::num(listen.freq.load(), 1) + " Hz Q " + bteq::apo::num(listen.q.load(), 3)
+                               : std::string(t == 2 ? "Filter: ON LP Fc " : "Filter: ON HP Fc ") + bteq::apo::num(listen.freq.load(), 1) + " Hz");
+    }
     return juce::String(bteq::apo::joinLines(lines));
 }
 
@@ -1159,6 +1164,9 @@ void BteqProcessor::prepareToPlay(double sr, int samplesPerBlock) {
     trimGain.reset(sr, 0.02);
     monoMix.reset(sr, 0.02);
     monoMix.setCurrentAndTargetValue(monoParam->load() > 0.5f ? 1.0f : 0.0f);
+    listen.mix.reset(sr, 0.02);
+    listen.mix.setCurrentAndTargetValue(0.0f);
+    listen.type = 0;
     trimGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(trimParam->load()));
     rebuild(true);
     room.prepare(sr, samplesPerBlock, getTotalNumInputChannels() == 2 && getTotalNumOutputChannels() == 2);
@@ -1288,7 +1296,52 @@ void BteqProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
 
     trimGain.setTargetValue(apoRunning.load() ? 1.0f : juce::Decibels::decibelsToGain(trimParam->load()));
     trimGain.applyGain(buffer, n);
+    if (!apoRunning.load()) processListen(buffer, chans, n);
     if (tapping && spectrumTap.where.load() == 1) spectrumTap.write(buffer.getArrayOfReadPointers(), chans, n);
+}
+
+void BteqProcessor::listenTo(const bteq::FilterSpec& f) {
+    listen.freq = (float)juce::jlimit(20.0, 20000.0, f.fc);
+    listen.q = (float)juce::jlimit(0.1, 20.0, f.q);
+    listen.type = f.type == bteq::FilterType::LowShelf ? 2 : f.type == bteq::FilterType::HighShelf ? 3 : 1;
+}
+
+void BteqProcessor::stopListening() { listen.type = 0; }
+
+void BteqProcessor::processListen(juce::AudioBuffer<float>& buffer, int chans, int n) {
+    auto& L = listen;
+    const int type = L.type.load();
+    L.mix.setTargetValue(type != 0 ? 1.0f : 0.0f);
+    if (!L.mix.isSmoothing() && L.mix.getCurrentValue() <= 0.0f) {
+        L.lastType = 0;
+        return;
+    }
+    const float freq = L.freq.load(), q = L.q.load();
+    const int shape = type != 0 ? type : L.lastType; // keeps its shape while fading out
+    if (shape != L.lastType || !juce::exactlyEqual(freq, L.lastFreq) || !juce::exactlyEqual(q, L.lastQ)) {
+        if (L.lastType == 0)
+            for (int c = 0; c < 2; ++c) L.x1[c] = L.x2[c] = L.y1[c] = L.y2[c] = 0.0;
+        // RBJ cookbook: band pass with 0 dB at the centre; shelves heard as a low or high pass.
+        const double fs = juce::jmax(1.0, sampleRate), w0 = 2.0 * juce::MathConstants<double>::pi * juce::jmin((double)freq, fs * 0.45) / fs;
+        const double qq = shape == 1 ? (double)q : 0.7071, alpha = std::sin(w0) / (2.0 * qq), cw = std::cos(w0);
+        double b0, b1, b2;
+        if (shape == 1) { b0 = alpha; b1 = 0.0; b2 = -alpha; }
+        else if (shape == 2) { b0 = (1.0 - cw) / 2.0; b1 = 1.0 - cw; b2 = b0; }
+        else { b0 = (1.0 + cw) / 2.0; b1 = -(1.0 + cw); b2 = b0; }
+        const double a0 = 1.0 + alpha;
+        L.b0 = b0 / a0; L.b1 = b1 / a0; L.b2 = b2 / a0; L.a1 = -2.0 * cw / a0; L.a2 = (1.0 - alpha) / a0;
+        L.lastType = shape; L.lastFreq = freq; L.lastQ = q;
+    }
+    for (int i = 0; i < n; ++i) {
+        const float m = L.mix.getNextValue();
+        for (int c = 0; c < chans; ++c) {
+            float* d = buffer.getWritePointer(c);
+            const double x = d[i];
+            const double y = L.b0 * x + L.b1 * L.x1[c] + L.b2 * L.x2[c] - L.a1 * L.y1[c] - L.a2 * L.y2[c];
+            L.x2[c] = L.x1[c]; L.x1[c] = x; L.y2[c] = L.y1[c]; L.y1[c] = y;
+            d[i] = (float)(x + (y - x) * m);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
