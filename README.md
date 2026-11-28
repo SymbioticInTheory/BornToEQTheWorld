@@ -57,9 +57,15 @@ of you instead of the sound sitting inside your head:
   and plays everything through that speaker's frequency response. It copies the
   speaker's tone, not its distortion.
 
+- **Tone** tilts the room around 1 kHz (negative is darker, as real speakers in a
+  room sound; Harman's in-room curve falls about 1 dB per octave).
+- **Balance**: *Keep my headphone target's tone* (default) makes a centred sound
+  come out flat, so the room adds only the speakers' place and the room to
+  whatever target you use. *Natural ears* keeps the ears' own response, for a
+  diffuse-field headphone target.
+
 The room is worked out in a fraction of a second and plays by convolution, also
-through Equalizer APO. It is diffuse-field equalised, so it sounds as intended
-with a diffuse-field-like headphone target.
+through Equalizer APO.
 
 ## dearVR room monitoring
 
@@ -101,8 +107,8 @@ Sessions saved with the earlier "dearVR" names load as S target.
 **Mono** in the correction box (also a host parameter, and the **Mono** button
 in the Chrome mixer) plays (L + R) / 2 on both sides, before the room and the
 correction. In the standalone with Equalizer APO on, it is written to APO too.
-**Correction** above the graph (when Advanced is off) turns the headphone
-correction off and on, leaving My EQ and the preamp knob as they are.
+**Correction** above the graph (when Advanced is off) shows or hides the
+correction curve on the graph; the sound doesn't change.
 **Controls ▴** above the graph folds the info and correction boxes away so the
 graph or spectrum fills the window. The pop-out spectrum has **EQ shown/hidden**
 to hide the My EQ curve drawn over it.

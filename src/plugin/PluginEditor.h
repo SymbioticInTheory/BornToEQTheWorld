@@ -117,8 +117,7 @@ private:
     BteqProcessor& proc;
     const Theme& theme;
     juce::TextButton advancedButton { "Advanced" }, myEqButton { "My EQ" }, scopeButton;
-    juce::TextButton correctionButton { "Correction" }; // shown when Advanced is off
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> correctionAttachment;
+    juce::TextButton correctionButton { "Correction" }; // shows or hides the curve when Advanced is off
     juce::TextButton analyserButton { "Analyser" }, popOutButton { juce::String::fromUTF8("\xe2\x86\x97") };
     void timerCallback() override;
     std::unique_ptr<bteq::spectrum::Analyser> overlay; // only while the analyser is on

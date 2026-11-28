@@ -211,6 +211,7 @@ public:
     static int analyserVersion();
     static juce::File settingsFile();
     int hiddenCurves = 0;      // UI: bit mask of curves switched off in the advanced legend
+    static constexpr int kHideSimpleCurve = 1 << 4; // ...and the correction curve in the simple view
     float uiScale = 0.0f;      // UI: window scale, 0 = use the last scale picked in any instance
     juce::AudioProcessorValueTreeState params;
 
@@ -289,11 +290,6 @@ private:
     std::atomic<float>* trimParam = nullptr;
     std::atomic<float>* monoParam = nullptr;
     juce::SmoothedValue<float> monoMix { 0.0f };
-    // The headphone correction switch (My EQ and the output knob stay on). Faded over 20 ms.
-    std::atomic<float>* correctionParam = nullptr;
-    juce::SmoothedValue<float> correctionMix { 1.0f };
-    juce::AudioBuffer<float> dryBuffer;
-    bool correctionOn() const { return correctionParam->load() > 0.5f; }
 
     // Engines are built on the message thread and swapped in on the audio
     // thread without blocking. A swap crossfades from the old engine over

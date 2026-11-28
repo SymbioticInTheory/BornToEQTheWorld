@@ -20,10 +20,17 @@
 // hear the room as intended.
 namespace BeqRoom {
 
+// How the room's tone is set: flat for a centred sound (keeps your headphone
+// target's tone), or the ears' natural response for a diffuse-field target.
+enum Balance { kYourTarget = 0, kDiffuseField = 1, kRaw = 2 /* internal */ };
+
 struct Settings {
     float angle = 30.0f;   // degrees each side of centre, 10 to 90
     float amount = 0.0f;   // room: 0 = speakers only (crosstalk), 1 = the room as worked out
     float size = 0.3f;     // 0 = small booth, 1 = hall
+    float tone = 0.0f;     // tilt in dB per octave around 1 kHz (negative = darker, like
+                           // real speakers in a room: Harman's in-room curve falls about 1 dB/octave)
+    int balance = kYourTarget;
     juce::String speaker;  // an imported speaker response, or empty for none
 };
 
