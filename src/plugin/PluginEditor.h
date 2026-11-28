@@ -224,6 +224,8 @@ private:
     void mouseDown(const juce::MouseEvent&) override; // right-clicks anywhere in the window
     void showScaleMenu(bool withSizes = true, juce::Component* target = nullptr);
     void showRoomMenu();
+    void showRoomSettings();
+    void applyRoom(const juce::String& key);
     void paintLibraryProblem(juce::Graphics&);
     void copyDearVrSettings();
     void refreshRoomButton();

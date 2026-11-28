@@ -1,4 +1,5 @@
 #include "DearVrRoom.h"
+#include "BeqRoom.h"
 
 juce::AudioProcessorParameter* DearVrRoom::findParameter(juce::AudioPluginInstance& plugin, const juce::String& name) {
     for (auto* parameter : plugin.getParameters())
@@ -190,6 +191,8 @@ bool DearVrRoom::capture(const juce::String& scene, double sampleRate, juce::Aud
 }
 
 bool DearVrRoom::responses(const juce::String& scene, double sampleRate, juce::AudioBuffer<float>& ir, juce::String& error) {
+    // BEQ's own rooms are worked out on the spot; nothing to record or keep.
+    if (BeqRoom::isBeq(scene)) return BeqRoom::render(BeqRoom::decode(scene), sampleRate, ir, error);
     const auto file = responseFile(scene, sampleRate);
     juce::WavAudioFormat wav;
     if (auto stream = file.createInputStream()) {

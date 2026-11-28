@@ -776,6 +776,7 @@ juce::String BteqProcessor::selectRoom(const juce::String& scene) {
         const juce::ScopedLock lock(roomSelectionLock);
         pendingRoomSelection.reset();
         roomSelection = scene;
+        if (BeqRoom::isBeq(scene)) lastBeqRoom = scene;
     }
     return error;
 }
@@ -944,12 +945,21 @@ void BteqProcessor::updateApo() {
 static constexpr int apoRoomRates[] = { 44100, 48000, 88200, 96000 };
 
 static juce::String apoRoomFile(const juce::String& scene, int rate, const char* path) {
-    return "BEQ room\\" + juce::File::createLegalFileName(scene) + " " + juce::String(rate) + " " + path + ".wav";
+    // BEQ's rooms are named by their settings, shortened to a stable hash.
+    const auto name = BeqRoom::isBeq(scene) ? "BEQ " + juce::String::toHexString(scene.hashCode64())
+                                            : juce::File::createLegalFileName(scene);
+    return "BEQ room\\" + name + " " + juce::String(rate) + " " + path + ".wav";
 }
 
 bool BteqProcessor::writeApoRoom(const juce::String& scene, juce::String& error) {
     static const char* paths[] = { "LL", "LR", "RL", "RR" };
     juce::WavAudioFormat wav;
+    if (BeqRoom::isBeq(scene)) {
+        // Each change of a BEQ room's settings makes new files; drop the old ones.
+        const auto keep = apoRoomFile(scene, 0, "").fromFirstOccurrenceOf("\\", false, false).upToFirstOccurrenceOf(" 0 ", false, false);
+        for (const auto& f : apo.folder().getChildFile("BEQ room").findChildFiles(juce::File::findFiles, false, "BEQ *.wav"))
+            if (!f.getFileName().startsWith(keep + " ")) f.deleteFile();
+    }
     for (int rate : apoRoomRates) {
         juce::AudioBuffer<float> ir;
         if (!DearVrRoom::responses(scene, rate, ir, error)) return false;
@@ -988,7 +998,7 @@ juce::String BteqProcessor::apoConfigText() const {
     // then the two paths into each ear are added together.
     const auto scene = activeRoom();
     if (scene.isNotEmpty() && scene == apoRoomWritten) {
-        lines.push_back(("# dearVR room: " + scene).toStdString());
+        lines.push_back(("# Room: " + roomName(scene)).toStdString());
         lines.push_back("Copy: L=L R=R BEQLR=L BEQRL=R");
         for (int rate : apoRoomRates) {
             lines.push_back("If: sampleRate == " + std::to_string(rate));
@@ -1324,7 +1334,8 @@ void BteqProcessor::getStateInformation(juce::MemoryBlock& destData) {
     state.setProperty("controlsCollapsed", controlsCollapsed, nullptr);
     state.setProperty("targetCollapsed", targetCollapsed, nullptr);
     if (standaloneUi) state.setProperty("apoOutput", apoWanted, nullptr);
-    state.setProperty("dearVrRoom", activeRoom(), nullptr);
+    state.setProperty("dearVrRoom", activeRoom(), nullptr); // also BEQ's own rooms ("BEQ|...")
+    state.setProperty("beqRoom", lastBeqRoom, nullptr);
     {
         const juce::ScopedLock sl(buildLock);
         writeMyEq(state, myEqSettings);
@@ -1390,6 +1401,7 @@ void BteqProcessor::setStateInformation(const void* data, int sizeInBytes) {
         const juce::ScopedLock lock(roomSelectionLock);
         roomSelection = state.getProperty("dearVrRoom").toString();
         pendingRoomSelection = roomSelection;
+        lastBeqRoom = state.getProperty("beqRoom", BeqRoom::encode({})).toString();
     }
     profileIndex = indexForKey(headphoneName, state.getProperty("profile").toString());
     {
