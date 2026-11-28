@@ -305,6 +305,16 @@ ResponseGraph::ResponseGraph(BteqProcessor& p, const Theme& t) : proc(p), theme(
     advancedButton.setTooltip("Show the target, your headphone's measurement and the corrected result");
     advancedButton.onClick = [this] { setAdvanced(advancedButton.getToggleState()); };
     addAndMakeVisible(advancedButton);
+    correctionButton.getProperties().set("kind", "pill");
+    correctionButton.setClickingTogglesState(true);
+    correctionButton.setTooltip("Turn the headphone correction off or on. My EQ and the preamp stay as they are.");
+    correctionButton.onStateChange = [this] {
+        repaint();
+        if (auto* top = getTopLevelComponent()) top->repaint(); // the % readout shows Off
+    };
+    addChildComponent(correctionButton);
+    correctionAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.params, "correction", correctionButton);
+    correctionButton.setVisible(!proc.advancedView);
     myEqButton.getProperties().set("kind", "pill");
     myEqButton.setClickingTogglesState(true);
     myEqButton.setTooltip("Your own EQ on top of the correction. Turn on to edit it here and in the cards below.");
@@ -390,6 +400,8 @@ void ResponseGraph::refreshMyEqButton() {
 void ResponseGraph::setAdvanced(bool on) {
     proc.advancedView = on;
     advancedButton.setToggleState(on, juce::dontSendNotification);
+    correctionButton.setVisible(!on);
+    resized();
     if (on && curves == nullptr) curves = std::make_unique<juce::SharedResourcePointer<CurvesHolder>>();
     if (!on) curves.reset(); // about 12 MB of measurements, loaded again when the view is turned on
     repaint();
@@ -408,7 +420,9 @@ void ResponseGraph::placeAnalyserButtons(juce::Component& parent, juce::Rectangl
 void ResponseGraph::resized() {
     advancedButton.setBounds(getWidth() - 96, 2, 96, 24);
     myEqButton.setBounds(getWidth() - 96 - 8 - 76, 2, 76, 24);
-    scopeButton.setBounds(myEqButton.getX() - 8 - 140, 2, 140, 24);
+    correctionButton.setBounds(myEqButton.getX() - 8 - 104, 2, 104, 24);
+    const int left = correctionButton.isVisible() ? correctionButton.getX() : myEqButton.getX();
+    scopeButton.setBounds(left - 8 - 140, 2, 140, 24);
 }
 
 juce::Rectangle<float> ResponseGraph::plotArea() const {
@@ -670,7 +684,8 @@ void ResponseGraph::paintAdvanced(juce::Graphics& g, const bteq::HeadphoneProfil
                            { Corrected, "Corrected", curveColour, hasMeasured },
                            { Eq, "EQ", eqColour, true } };
     float x = plotArea().getX();
-    const float rightLimit = (float)(scopeButton.isVisible() ? scopeButton.getX() : myEqButton.getX()) - 8.0f;
+    const float rightLimit = (float)(scopeButton.isVisible() ? scopeButton.getX()
+                                     : correctionButton.isVisible() ? correctionButton.getX() : myEqButton.getX()) - 8.0f;
     g.setFont(theme.bodyFont(14.0f, true));
     for (const auto& it : items) {
         const float w = 30.0f + juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), it.name);
@@ -1460,7 +1475,7 @@ void BteqEditor::refreshTargets() {
         for (size_t i = 0; i < profs.size(); ++i) {
             const auto* pr = profs[i];
             const juce::String heading = BteqProcessor::isCustom(pr)   ? juce::String("Your presets")
-                                       : DearVrTargets::isDearVr(pr) ? juce::String("dearVR (from your install)")
+                                       : DearVrTargets::isDearVr(pr) ? juce::String("S target")
                                        : pr->originalPreset ? juce::String(pr->source) + "'s own presets"
                                                             : juce::String(pr->sourceLabel()) + " via AutoEQ";
             if (heading != lastHeading) {
@@ -1597,8 +1612,8 @@ void BteqEditor::paintContent(juce::Graphics& g) {
     } else if (p != nullptr) {
         if (proc.currentMatch().active) note = "Sounding like " + proc.matchedHeadphone();
         else if (proc.matchedHeadphone().isNotEmpty()) note = "No measurement to match with for this source";
-        else if (DearVrTargets::isDearVr(p)) note = p->target == DearVrTargets::kTarget ? "Curve from this headphone's measurement to dearVR's reference"
-                                                                                        : "dearVR's own filter for this headphone";
+        else if (DearVrTargets::isDearVr(p)) note = p->target == DearVrTargets::kTarget ? "Curve from this headphone's measurement to the S target"
+                                                                                        : "The S target's own filter for this headphone";
         else if (proc.graphicModeActive()) note = "Wavelet-style 127-point curve";
         else if (BteqProcessor::isCustom(p)) note = "Your preset \"" + juce::String(p->target) + "\": drag the values or points to shape it";
         else if (p->originalPreset && !proc.selectionEdited()) note = juce::String((int)p->parametric.filters.size()) + " filters, exactly as " + juce::String(p->source) + " published them";
@@ -1627,7 +1642,8 @@ void BteqEditor::paintContent(juce::Graphics& g) {
     const int pct = (int)std::round(proc.params.getRawParameterValue("amount")->load());
     g.setColour(Theme::textBright);
     g.setFont(theme->labelFont(36.0f).withExtraKerningFactor(0.0f));
-    g.drawText(juce::String(pct) + "%", rCorrection.getRight() - 114, rCorrection.getY() + 8, 100, 38,
+    const bool corrOff = proc.params.getRawParameterValue("correction")->load() < 0.5f;
+    g.drawText(corrOff ? juce::String("Off") : juce::String(pct) + "%", rCorrection.getRight() - 114, rCorrection.getY() + 8, 100, 38,
                juce::Justification::centredRight);
     g.setFont(theme->bodyFont(12.0f));
     g.setColour(Theme::muted);

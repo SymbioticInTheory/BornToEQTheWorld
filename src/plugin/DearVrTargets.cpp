@@ -295,7 +295,7 @@ std::vector<const bteq::HeadphoneProfile*> DearVrTargets::profilesFor(const std:
         if (key == m.key || key == libKey || startsWithWord(key, m.key) || startsWithWord(key, libKey)) own.push_back(&m);
     }
     for (const auto* m : own) {
-        const auto& p = make(own.size() == 1 ? kExactTarget : "dearVR (exact, " + m->name + ")", m->db);
+        const auto& p = make(own.size() == 1 ? kExactTarget : "S target (exact, " + m->name + ")", m->db);
         Curves c;
         if (measured != nullptr) {
             c.measured.assign(measured->begin(), measured->end());
