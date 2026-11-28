@@ -460,6 +460,7 @@ void ResponseGraph::paint(juce::Graphics& g) {
         g.reduceClipRegion(a.toNearestInt());
         paintSpectrum(g, a, *overlay, juce::Colour(0xffBEBBB5).interpolatedWith(accent, 0.35f));
     }
+    paintListenRegion(g, a, proc, theme, [this](double f) { return xOf(f); }, accent);
 
     g.setFont(theme.condFont(13.0f));
     g.setColour(Theme::muted);

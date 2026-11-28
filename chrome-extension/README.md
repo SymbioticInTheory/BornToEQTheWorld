@@ -21,7 +21,7 @@ No headphone correction: just tone and volume, per tab.
   tab by the EQ's highest boost so boosts can't clip.
 - **Alt- or Ctrl-click** a band and hold to hear only that band: the tab goes
   through a band pass at its frequency and Q (a low or high pass for the end
-  shelves) until you let go. It works on the spectrum window's points too,
+  shelves) until you let go, shaded on the curve with its range. It works on the spectrum window's points too,
   where the other points hide while you drag one.
 - Each band's frequency (the number under it) and **Q** (its width) can be
   dragged up or down too; Shift for fine steps, double-click to reset. A band

@@ -1308,6 +1308,19 @@ void BteqProcessor::listenTo(const bteq::FilterSpec& f) {
 
 void BteqProcessor::stopListening() { listen.type = 0; }
 
+bool BteqProcessor::listenRegion(double& lo, double& hi, double& centre) const {
+    const int type = listen.type.load();
+    if (type == 0) return false;
+    centre = listen.freq.load();
+    if (type == 2) { lo = 10.0; hi = centre; return true; }
+    if (type == 3) { lo = centre; hi = 30000.0; return true; }
+    // A band pass with a 0 dB peak is 3 dB down where f/fc - fc/f = 1/Q.
+    const double q = listen.q.load(), half = 1.0 / (2.0 * q), root = std::sqrt(1.0 + half * half);
+    lo = centre * (root - half);
+    hi = centre * (root + half);
+    return true;
+}
+
 void BteqProcessor::processListen(juce::AudioBuffer<float>& buffer, int chans, int n) {
     auto& L = listen;
     const int type = L.type.load();

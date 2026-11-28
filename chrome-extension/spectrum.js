@@ -2,7 +2,7 @@
 // drawn over it to tune. The audio page sends
 // raw dB per FFT bin; this page averages (in power), smooths, tilts and draws it.
 import { applyTheme, loadTheme } from './theme.js';
-import { BANDS, GAIN_RANGE, PEAK_Q, Q_MIN, Q_MAX, bandType, bandFreq, bandQ, freqRange, responseDb } from './eq.js';
+import { BANDS, GAIN_RANGE, PEAK_Q, Q_MIN, Q_MAX, bandType, bandFreq, bandQ, freqRange, responseDb, drawListenRange } from './eq.js';
 
 const $ = (id) => document.getElementById(id);
 // Mastering defaults: a long average, 4.5 dB/oct tilt, 2/3 octave smoothing.
@@ -397,6 +397,10 @@ function drawEq() {
   g.textAlign = 'right';
   for (const db of [-12, -6, 0, 6, 12]) g.fillText((db > 0 ? '+' : '') + db, W - 4 * d, eqY(db) + (db === 12 ? 10 : db === -12 ? -3 : 4) * d);
   g.textAlign = 'left';
+  if (listening && dragBand >= 0) {
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#C8102E';
+    drawListenRange(g, eqX, W, H, s, dragBand, accent, d);
+  }
   g.strokeStyle = 'rgba(232,228,220,0.16)';
   g.lineWidth = 1;
   g.beginPath(); g.moveTo(0, eqY(0)); g.lineTo(W, eqY(0)); g.stroke();

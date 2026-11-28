@@ -25,6 +25,44 @@ export function bandType(i) {
   return i === 0 ? 'lowshelf' : i === BANDS.length - 1 ? 'highshelf' : 'peaking';
 }
 
+// The band you hear while listening to band i (Alt/Ctrl-click): between its band
+// pass's -3 dB points, or below / above a shelf's corner (the low or high pass used
+// for a shelf is 3 dB down there).
+export function listenRange(s, i) {
+  const f = bandFreq(s, i), t = bandType(i);
+  if (t === 'lowshelf') return [1, f];
+  if (t === 'highshelf') return [f, 1e5];
+  const half = 1 / (2 * bandQ(s, i)), root = Math.sqrt(1 + half * half);
+  return [f * (root - half), f * (root + half)];
+}
+
+// Shades that band on a graph: x(f) maps Hz to pixels, d is the pixel ratio.
+export function drawListenRange(g, x, W, H, s, i, color, d = 1) {
+  const [lo, hi] = listenRange(s, i);
+  const x0 = Math.max(0, x(lo)), x1 = Math.min(W, x(hi));
+  if (x1 <= x0) return;
+  g.save();
+  const fill = g.createLinearGradient(0, 0, 0, H);
+  fill.addColorStop(0, color + '44');
+  fill.addColorStop(1, color + '14');
+  g.fillStyle = fill;
+  g.fillRect(x0, 0, x1 - x0, H);
+  g.strokeStyle = color + 'C0';
+  g.lineWidth = 1.5 * d;
+  for (const e of [x(lo), x(hi)]) if (e > 0 && e < W) { g.beginPath(); g.moveTo(e, 0); g.lineTo(e, H); g.stroke(); }
+  const hz = (f) => (f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2) + ' kHz' : Math.round(f) + ' Hz');
+  const text = 'HEARING ' + (lo < 20 ? 'BELOW ' + hz(hi) : hi > 20000 ? 'ABOVE ' + hz(lo) : hz(lo) + ' - ' + hz(hi));
+  g.font = `700 ${11 * d}px "Barlow Condensed", sans-serif`;
+  const w = g.measureText(text).width + 12 * d, th = 16 * d;
+  const cx = Math.min(W - w / 2 - 3 * d, Math.max(w / 2 + 3 * d, (x0 + x1) / 2));
+  g.fillStyle = 'rgba(16,17,20,0.82)';
+  g.fillRect(cx - w / 2, 4 * d, w, th);
+  g.fillStyle = color;
+  g.textAlign = 'center';
+  g.fillText(text, cx, 4 * d + 12 * d);
+  g.restore();
+}
+
 export const PRESETS = {
   'Flat':         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   'Bass boost':   [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],

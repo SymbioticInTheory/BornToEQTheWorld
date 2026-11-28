@@ -10,6 +10,10 @@
 void paintSpectrum(juce::Graphics&, juce::Rectangle<float> area, const bteq::spectrum::Analyser&, juce::Colour accent,
                    float scale = 1.0f);
 
+// Shades the band you hear while Alt/Ctrl-click listening to one filter.
+void paintListenRegion(juce::Graphics&, juce::Rectangle<float> plot, const BteqProcessor&, const Theme&,
+                       const std::function<float(double)>& xOf, juce::Colour accent);
+
 // Hooks a view's analyser up to the processor: in the standalone, "before
 // correction" takes BEQ's EQ back out of what Windows plays.
 void connectAnalyser(bteq::spectrum::Analyser&, const BteqProcessor&);
