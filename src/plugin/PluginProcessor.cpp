@@ -890,7 +890,6 @@ void BteqProcessor::updateApo() {
             apoProblem = error;
             return;
         }
-        apoLastText.clear();
     } else if (!apoWanted && apo.running()) {
         apo.stop();
     }
@@ -910,28 +909,14 @@ void BteqProcessor::updateApo() {
         juce::String error;
         apoRoomTried = scene;
         apoRoomWritten.clear();
+        apoProblem.clear();
         if (scene.isNotEmpty()) {
             if (writeApoRoom(scene, error)) apoRoomWritten = scene;
             else apoProblem = error;
         }
     }
 
-    // A click (bypass, a filter switch, a new target) is written straight away.
-    // While a knob is dragged, writes are spaced 200 ms apart so APO doesn't
-    // reload its config many times a second; the final value always follows.
-    const auto text = apoConfigText();
-    const auto now = juce::Time::getMillisecondCounter();
-    if (text == apoLastText) return;
-    if (apoLastText.isNotEmpty() && now - apoLastWrite < 200) return;
-    apoLastWrite = now;
-    juce::String error;
-    if (apo.write(text, error)) {
-        apoLastText = text;
-        apoProblem.clear();
-    } else {
-        apoProblem = error;
-        apoLastText = text; // don't retry on every tick; the next change tries again
-    }
+    apo.update(apoConfigText());
 }
 
 // The same EQ the plugin applies, in Equalizer APO's own syntax: correction

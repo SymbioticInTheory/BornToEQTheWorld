@@ -169,7 +169,7 @@ public:
     bool standaloneUi = false; // set from the wrapper type
     bool apoOutput() const { return apoWanted; }
     void setApoOutput(bool on);
-    juce::String apoError() const { return apoProblem; }
+    juce::String apoError() const { return apo.writeError().isNotEmpty() ? apo.writeError() : apoProblem; }
     juce::String apoFolder() const { return apo.folder().getFullPathName(); }
     juce::String apoConfigText() const; // what BEQ's file in APO's config folder says now
 
@@ -243,12 +243,11 @@ private:
     ApoBridge apo;
     bool apoWanted = false;
     std::atomic<bool> apoRunning { false }; // the standalone's own audio passes through untouched
-    juce::String apoProblem, apoLastText;
+    juce::String apoProblem;
     juce::String apoRoomWritten;   // the room whose responses are in APO's folder
     juce::String apoRoomTried;     // the room last written (or tried), so a failure isn't retried every tick
     juce::String roomRecaptureFor; // a room already re-recorded (or tried) at the new sample rate
     bool writeApoRoom(const juce::String& scene, juce::String& error);
-    juce::uint32 apoLastWrite = 0;
     juce::uint32 apoDeviceCheckUntil = 0;
     bool myEqPerTargetFlag = false;
     std::map<juce::String, MyEq> myEqByTarget; // per-target mode, other targets than the selected one

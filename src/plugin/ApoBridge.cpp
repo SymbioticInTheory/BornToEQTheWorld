@@ -63,6 +63,9 @@ bool ApoBridge::startLocked(juce::String& error) {
         // Lines added since (by Peace, say) are switched off too.
         if (!replaceFile(config, updated, error)) return false;
     }
+    lastWrittenText.reset();
+    lastWriteAttempt.reset();
+    outputError.clear();
     on = true;
     return true;
 }
@@ -70,6 +73,7 @@ bool ApoBridge::startLocked(juce::String& error) {
 void ApoBridge::stop() {
     if (!on) return;
     on = false;
+    outputError.clear();
     struct Release { std::unique_ptr<juce::InterProcessLock>& l; ~Release() { if (l) { l->exit(); l.reset(); } } } release { lock };
     juce::String ignored;
     const auto config = dir.getChildFile("config.txt");
@@ -77,7 +81,18 @@ void ApoBridge::stop() {
     replaceFile(dir.getChildFile(bteq::apo::kFileName), "# Born To EQ The World is off\r\n", ignored);
 }
 
-bool ApoBridge::write(const juce::String& text, juce::String& error) {
-    if (!on) return false;
-    return replaceFile(dir.getChildFile(bteq::apo::kFileName), text, error);
+void ApoBridge::update(const juce::String& text, juce::uint32 now) {
+    // Limit reloads during EQ edits and avoid retrying errors on every timer tick.
+    if (!on || (lastWriteAttempt && now - *lastWriteAttempt < 200)) return;
+
+    const auto output = dir.getChildFile(bteq::apo::kFileName);
+    if (lastWrittenText == text && output.existsAsFile()) return;
+
+    lastWriteAttempt = now;
+    if (replaceFile(output, text, outputError)) {
+        lastWrittenText = text;
+        outputError.clear();
+    } else {
+        lastWrittenText.reset();
+    }
 }

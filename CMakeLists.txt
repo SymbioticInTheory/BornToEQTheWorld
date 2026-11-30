@@ -51,6 +51,13 @@ if(BTEQ_BUILD_PLUGIN)
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(JUCE)
 
+  if(BTEQ_BUILD_TESTS)
+    add_executable(test_apo_bridge tests/test_apo_bridge.cpp src/plugin/ApoBridge.cpp)
+    target_compile_definitions(test_apo_bridge PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(test_apo_bridge PRIVATE juce::juce_core)
+    add_test(NAME apo_bridge COMMAND test_apo_bridge)
+  endif()
+
   # The library is embedded gzip-compressed (about 22 MB -> 5 MB).
   set(BTEQ_LIBRARY_GZ ${CMAKE_BINARY_DIR}/headphones.tsv.gz)
   add_custom_command(
