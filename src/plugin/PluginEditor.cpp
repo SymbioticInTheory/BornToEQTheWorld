@@ -499,7 +499,10 @@ void ResponseGraph::paint(juce::Graphics& g) {
         if (proc.editingMyEq) paintMyEq(g, myEqColour, 2.4f, true, false);
         return;
     }
-    if ((proc.hiddenCurves & BteqProcessor::kHideSimpleCurve) != 0) return; // Correction off: a clean graph
+    if ((proc.hiddenCurves & BteqProcessor::kHideSimpleCurve) != 0) { // Correction off: a clean graph
+        if (overlay == nullptr) paintHiddenHint(g, "The correction curve is hidden. Click Correction above to show it.");
+        return;
+    }
     paintEq(g, k, curveColour, 3.0f, true);
     if (proc.myEqActive()) paintMyEq(g, myEqColour.withAlpha(0.6f), 1.8f, false, true);
 }
@@ -681,6 +684,8 @@ void ResponseGraph::paintAdvanced(juce::Graphics& g, const bteq::HeadphoneProfil
     if (hasMeasured && visible(Measured)) drawCurve(measured, offset, measuredColour, 2.0f, false);
     if (visible(Eq)) paintEq(g, k, eqColour, 1.8f, !proc.graphicModeActive());
     if (hasMeasured && visible(Corrected)) drawCurve(corrected, offset, curveColour, 3.0f, false);
+    if (!visible(Eq) && !(hasMeasured && visible(Corrected)) && overlay == nullptr)
+        paintHiddenHint(g, "The EQ curve is hidden. Click EQ above to show it.");
 
     // Legend: click a name to show or hide its curve.
     struct Item { Curve id; const char* name; juce::Colour colour; bool available; };
@@ -714,6 +719,13 @@ void ResponseGraph::paintAdvanced(juce::Graphics& g, const bteq::HeadphoneProfil
         g.drawText("No measurement from this source", juce::Rectangle<float>(x, 2, juce::jmax(0.0f, rightLimit - x), 24),
                    juce::Justification::centredLeft, true);
     }
+}
+
+// Said on an otherwise empty graph, so a hidden curve doesn't look like a missing one.
+void ResponseGraph::paintHiddenHint(juce::Graphics& g, const juce::String& text) {
+    g.setColour(Theme::soft);
+    g.setFont(theme.bodyFont(15.0f));
+    g.drawText(text, plotArea().withTrimmedTop(plotArea().getHeight() * 0.25f).withHeight(24), juce::Justification::centred);
 }
 
 juce::Point<float> ResponseGraph::nodePosition(const bteq::FilterSpec& f, double k) const {
@@ -1123,7 +1135,7 @@ void FiltersPanel::paint(juce::Graphics& g) {
         return;
     }
     hint = "Number: on/off. Value: drag up or down, or click to type. Graph point: drag, scroll for Q, double-click on/off";
-    if (fs.size() > (size_t)maxCards) hint = "+" + juce::String((int)fs.size() - maxCards) + " more filters. " + hint;
+    if (fs.size() > (size_t)maxCards) hint = "+" + juce::String((int)fs.size() - maxCards) + " more filters (edit them on the graph). " + hint;
     g.drawText(hint, footer.withTrimmedRight(70), juce::Justification::centredLeft, true);
 }
 
@@ -2429,7 +2441,6 @@ void BteqEditor::showNewPresetMenu() {
                                                            "No filters were found in " + file.getFileName() + ".", "OK", safe.getComponent());
                     return;
                 }
-                if ((int)parsed->filters.size() > FiltersPanel::maxCards) parsed->filters.resize(FiltersPanel::maxCards);
                 safe->newPreset(*parsed, file.getFileNameWithoutExtension());
             });
         }
