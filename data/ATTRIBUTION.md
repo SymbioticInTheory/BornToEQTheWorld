@@ -27,3 +27,10 @@ Martin, *HRTF Measurements of a KEMAR Dummy-Head Microphone*, MIT Media Lab
 Perceptual Computing Technical Report #280, 1994. MIT provides these
 measurements free for any use with credit to the authors. The copy used is the
 one redistributed in the `slab` Python package (MIT licence).
+
+## Sonarworks target
+
+The target curve in `src/plugin/SonarworksTarget.cpp` is the "Sonarworks Target"
+published by MixPhones (https://graph.mixphones.net), smoothed to 1/6 octave on
+the 127 GraphicEQ frequencies. Sonarworks is a trademark of its owner; BEQ is not
+affiliated with Sonarworks or MixPhones.

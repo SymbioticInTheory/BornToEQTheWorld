@@ -12,6 +12,7 @@
 #include "ApoBridge.h"
 #include "DearVrRoom.h"
 #include "DearVrTargets.h"
+#include "SonarworksTarget.h"
 #include "Spectrum.h"
 #include "Loopback.h"
 
@@ -133,7 +134,11 @@ public:
     juce::String matchedHeadphone() const { return matchName; }
     const Match& currentMatch() const { return match; }
     const bteq::CurveLibrary* curveLibrary(); // loaded on first use
-    const DearVrTargets::Curves* dearVrCurves(const bteq::HeadphoneProfile* p) const { return dearVr->curvesFor(p); }
+    // The measurement and target behind a target BEQ works out itself (S target, Sonarworks).
+    const DearVrTargets::Curves* dearVrCurves(const bteq::HeadphoneProfile* p) const {
+        if (const auto* c = sonarworks->curvesFor(p)) return c;
+        return dearVr->curvesFor(p);
+    }
 
     // Your own EQ on top of the correction: always parametric, not scaled by
     // the correction amount, saved with the session and with saved profiles.
@@ -272,6 +277,7 @@ private:
     static std::atomic<bool>& lowMemoryFlag();
     juce::SharedResourcePointer<CustomPresetStore> customs;
     mutable juce::SharedResourcePointer<DearVrTargets> dearVr; // made from your dearVR install, message thread only
+    mutable juce::SharedResourcePointer<SonarworksTarget> sonarworks; // message thread only
     bool customsDirty = false;
     bteq::HeadphoneProfile* selectedCustom(); // the selected profile if it is one of your presets
     juce::String uniqueCustomName(const juce::String& wanted, const bteq::HeadphoneProfile* except) const;

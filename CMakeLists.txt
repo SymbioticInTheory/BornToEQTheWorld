@@ -116,6 +116,7 @@ if(BTEQ_BUILD_PLUGIN)
     src/plugin/ApoBridge.cpp
     src/plugin/DearVrRoom.cpp
     src/plugin/DearVrTargets.cpp
+    src/plugin/SonarworksTarget.cpp
     src/plugin/BeqRoom.cpp
     src/plugin/StandaloneAudio.cpp
     src/plugin/Loopback.cpp)

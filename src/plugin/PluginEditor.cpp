@@ -1505,6 +1505,7 @@ void BteqEditor::refreshTargets() {
             const auto* pr = profs[i];
             const juce::String heading = BteqProcessor::isCustom(pr)   ? juce::String("Your presets")
                                        : DearVrTargets::isDearVr(pr) ? juce::String("S target")
+                                       : SonarworksTarget::isSonarworks(pr) ? juce::String("Sonarworks (via MixPhones)")
                                        : pr->originalPreset ? juce::String(pr->source) + "'s own presets"
                                                             : juce::String(pr->sourceLabel()) + " via AutoEQ";
             if (heading != lastHeading) {
@@ -1643,6 +1644,7 @@ void BteqEditor::paintContent(juce::Graphics& g) {
         else if (proc.matchedHeadphone().isNotEmpty()) note = "No measurement to match with for this source";
         else if (DearVrTargets::isDearVr(p)) note = p->target == DearVrTargets::kTarget ? "Curve from this headphone's measurement to the S target"
                                                                                         : "The S target's own filter for this headphone";
+        else if (SonarworksTarget::isSonarworks(p)) note = "Curve from this headphone's measurement to the Sonarworks target";
         else if (proc.graphicModeActive()) note = "Wavelet-style 127-point curve";
         else if (BteqProcessor::isCustom(p)) note = "Your preset \"" + juce::String(p->target) + "\": drag the values or points to shape it";
         else if (p->originalPreset && !proc.selectionEdited()) note = juce::String((int)p->parametric.filters.size()) + " filters, exactly as " + juce::String(p->source) + " published them";
@@ -1799,7 +1801,7 @@ juce::String BteqEditor::targetSummary() const {
     const auto* p = proc.selectedProfile();
     if (p == nullptr) return "None chosen";
     if (proc.currentMatch().active) return "Sounding like " + proc.matchedHeadphone();
-    if (DearVrTargets::isDearVr(p)) return juce::String(p->target);
+    if (DearVrTargets::isDearVr(p) || SonarworksTarget::isSonarworks(p)) return juce::String(p->target);
     const juce::String from = p->originalPreset ? juce::String(p->source) + "'s own preset" : juce::String(p->sourceLabel());
     return juce::String(p->target) + " (" + from + ")";
 }
