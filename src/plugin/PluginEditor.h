@@ -103,6 +103,7 @@ public:
 private:
     juce::Rectangle<float> plotArea() const;
     float xOf(double f) const;
+    void paintHiddenHint(juce::Graphics&, const juce::String& text);
     float yOf(double db) const;
     juce::Point<float> nodePosition(const bteq::FilterSpec& f, double k) const;
     int nodeAt(juce::Point<float> pos) const;
