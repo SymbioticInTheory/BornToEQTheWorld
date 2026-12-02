@@ -261,6 +261,14 @@ std::vector<const bteq::HeadphoneProfile*> BteqProcessor::profilesFor(const juce
                 for (const auto* p : dearVr->profilesFor(name, curves->curves)) out.push_back(p);
         }
     }
+    // The Sonarworks target, worked out from this headphone's measurement.
+    if (sonarworks->cached(name)) {
+        for (const auto* p : sonarworks->cachedProfilesFor(name)) out.push_back(p);
+    } else {
+        juce::SharedResourcePointer<CurvesHolder> curves;
+        if (curves->loaded)
+            for (const auto* p : sonarworks->profilesFor(name, curves->curves, graphicFrequencies())) out.push_back(p);
+    }
     for (const auto& c : customs->presets)
         if (c.name == name) out.push_back(&c);
     return out;

@@ -102,6 +102,17 @@ repository or the builds.
 
 Sessions saved with the earlier "dearVR" names load as S target.
 
+## Sonarworks target
+
+Every measured headphone also gets a **Sonarworks (via MixPhones)** target: the
+"Sonarworks Target" curve published on graph.mixphones.net. MixPhones' headphone
+graphs use oratory1990's measurements (520 of their 521 match BEQ's copies of his
+data to about 1 dB), so the target is on his rig and is used without any
+conversion. BEQ builds the curve from the headphone's measurement (oratory1990's
+when there is one) to the target, smoothed like the S target, as a 127-point
+GraphicEQ. Only the target curve is in BEQ (`src/plugin/SonarworksTarget.cpp`),
+none of MixPhones' measurements.
+
 ## Mono, folding and the pop-out spectrum
 
 **Mono** in the correction box (also a host parameter, and the **Mono** button
